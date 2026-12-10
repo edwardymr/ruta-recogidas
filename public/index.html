@@ -143,7 +143,7 @@ details.cfg summary{cursor:pointer;font-weight:600;min-height:32px}
   <summary>Datos del conductor y mensajes</summary>
   <div class="two">
     <div><label for="cNombre">Nombre del conductor</label><input id="cNombre"></div>
-    <div><label for="cPlaca">Placa</label><input id="cPlaca"></div>
+    <div><label for="cPlaca">Placa (siempre la misma)</label><input id="cPlaca"></div>
   </div>
   <div class="two">
     <div><label for="cMin">Minutos del primer aviso</label><input id="cMin" type="number" min="1" max="60"></div>
@@ -164,7 +164,7 @@ details.cfg summary{cursor:pointer;font-weight:600;min-height:32px}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const AIR={nm:'Aeropuerto El Dorado',addr:'Aeropuerto El Dorado',cl:26,cr:103,ll:'4.70159,-74.14690'};
-const DEF={nombre:'Edward Martínez',placa:'',min:7,
+const DEF={nombre:'Edward Martínez',placa:'QZS835',min:7,
  t1:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Estoy a {min} minutos para recogerte.',
  t2:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Ya llegué a tu dirección, te espero afuera.',
  t3:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Estoy a {min} minutos del aeropuerto para recogerte.',
@@ -254,7 +254,7 @@ function km(){const st=S.tipo==='SALIDA'?AIR:(S.inicioPt||null),end=S.tipo==='SA
 
 /* ---- messages ---- */
 const saludo=()=>{const h=new Date().getHours();return h>=5&&h<12?'Buenos días':h>=12&&h<19?'Buenas tardes':'Buenas noches'};
-function msg(k,p){return cfg[k].replace(/\{saludo\}/g,saludo()).replace(/\{nombre\}/g,p.pila?' '+p.pila:'').replace(/\{conductor\}/g,cfg.nombre).replace(/\{placa\}/g,cfg.placa||S?.placa||'').replace(/\{min\}/g,cfg.min)}
+function msg(k,p){return cfg[k].replace(/\{saludo\}/g,saludo()).replace(/\{nombre\}/g,p.pila?' '+p.pila:'').replace(/\{conductor\}/g,cfg.nombre).replace(/\{placa\}/g,cfg.placa||'').replace(/\{min\}/g,cfg.min)}
 function phone(t){let d=String(t||'').replace(/\D/g,'');if(d.length===10&&d[0]==='3')d='57'+d;return d}
 const wazeQ=a=>'https://waze.com/ul?q='+encodeURIComponent(a+', Bogotá, Colombia')+'&navigate=yes';
 const gmap=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a+', Bogotá, Colombia');
@@ -290,8 +290,7 @@ async function readTable(){
     if(!res.ok)throw new Error(out.error||('error '+res.status));
     const t=out.text||'';const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
     if(!Array.isArray(j.pasajeros)||!j.pasajeros.length)throw new Error('No encontré pasajeros en la imagen.');
-    S={tipo:/SAL/i.test(j.tipo)?'SALIDA':'ENTRADA',hora:j.hora||'',placa:j.placa||'',pax:j.pasajeros.map(enrich),orden:[],done:{},inicio:S?.inicio||'',inicioPt:S?.inicioPt||null};
-    if(S.placa&&!load('rr_cfg',{}).placa){cfg.placa=S.placa;fillCfg()}
+    S={tipo:/SAL/i.test(j.tipo)?'SALIDA':'ENTRADA',hora:j.hora||'',pax:j.pasajeros.map(enrich),orden:[],done:{},inicio:S?.inicio||'',inicioPt:S?.inicioPt||null};
     optimize();save('rr_trip',S);render();
     st.textContent=`Listo: ${S.pax.length} pasajeros. Revisa las alertas y confirma cada dirección con “Ver en mapa”.`;
   }catch(e){st.className='status err';st.textContent='No pude leer la tabla: '+(e.message||e)+'. Intenta con una foto más nítida o agrega a mano.'}
@@ -309,7 +308,7 @@ function stopHTML(p,i,n){
     <input data-f="barrio" value="${esc(p.barrio)}" placeholder="Barrio" aria-label="Barrio">
     <div class="row"><button class="primary" data-a="ok" data-i="${i}">Guardar</button><button data-a="del" data-i="${i}">Quitar pasajero</button></div></div></div></li>`;
   return `<li class="stop${done?' done':''}"><span class="num">${n}</span><div class="card">
-    <p class="nm">${esc(p.nombre)}${p.aerolinea?` <span class="small">· ${esc(p.aerolinea)}</span>`:''}</p>
+    <p class="nm">${esc(p.nombre)}</p>
     <p class="addr">${esc(p.nav||p.direccion)}</p>
     <div class="small">${esc([p.complemento,p.barrio,p.localidad].filter(Boolean).join(' · '))}</div>
     <div class="small tel">Tel. ${esc(p.telefono||'—')}</div>
@@ -335,7 +334,7 @@ function render(){
   $('#trip').classList.add('on');
   const s=S.tipo==='SALIDA';
   $('#tipo').textContent=S.tipo;$('#titulo').textContent=s?'Aeropuerto → Casas':'Casas → Aeropuerto';
-  const k=km();$('#meta').textContent=`${S.pax.length} pasajeros${S.hora?' · hora '+S.hora:''}${S.placa?' · móvil '+S.placa:''} · recorrido estimado ≈ ${k.toFixed(1)} km`;
+  const k=km();$('#meta').textContent=`${S.pax.length} pasajeros${S.hora?' · hora '+S.hora:''}${cfg.placa?' · placa '+cfg.placa:''} · recorrido estimado ≈ ${k.toFixed(1)} km`;
   $('#inicio').value=S.inicio||'';
   let h='',n=1;
   if(s)h+=airHTML();
@@ -430,7 +429,7 @@ $('#nuevo').addEventListener('click',()=>{const b=$('#nuevo');
   if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='¿Borrar esta ruta? Toca otra vez';clearTimeout(armT);armT=setTimeout(()=>{b.classList.remove('armed');b.textContent='Nuevo recorrido'},4000);return}
   clearTimeout(armT);b.classList.remove('armed');b.textContent='Nuevo recorrido';newTrip();$('#file').click()});
 $('#read').addEventListener('click',readTable);
-$('#add').addEventListener('click',()=>{if(!S)S={tipo:'ENTRADA',hora:'',placa:cfg.placa||'',pax:[],orden:[],done:{},inicio:''};S.pax.push({nombre:'',telefono:'',direccion:'',flags:[]});S.orden.push(S.pax.length-1);S.alts=[S.orden.slice()];editing=S.pax.length-1;render()});
+$('#add').addEventListener('click',()=>{if(!S)S={tipo:'ENTRADA',hora:'',pax:[],orden:[],done:{},inicio:''};S.pax.push({nombre:'',telefono:'',direccion:'',flags:[]});S.orden.push(S.pax.length-1);S.alts=[S.orden.slice()];editing=S.pax.length-1;render()});
 $('#calc').addEventListener('click',()=>{if(!S)return;S.inicio=$('#inicio').value.trim();const g=parseAddr(S.inicio);S.inicioPt=g?{cl:g.cl,cr:g.cr}:null;
   $('#status').className=S.inicio&&!g?'status err':'status';$('#status').textContent=S.inicio&&!g?'No entendí el punto de partida; ordené sin él. Usa formato “Calle 80 # 100-20”.':'Ruta reordenada.';optimize();save('rr_trip',S);render()});
 $('#stops').addEventListener('click',e=>{
