@@ -69,6 +69,9 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
 .meta{color:var(--mute);font-size:15px}
 .start{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0 4px}
 .hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+.coord{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.coord .btn.sent{background:var(--card);color:var(--ink);border-color:var(--wa)}
+.coord p{grid-column:1/-1;margin:0;font-size:13px;color:var(--mute)}
 .nuevo{float:right;margin:0 0 8px 12px}
 .nuevo.armed{background:var(--warn);border-color:var(--warn);color:#fff}
 </style>
@@ -79,6 +82,7 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
     <h2 id="titulo">Casa → Aeropuerto</h2>
   </div>
   <div class="meta" id="meta"></div>
+  <div class="coord" id="coord"></div>
   <div class="start">
     <input id="inicio" placeholder="¿Desde dónde sales? Ej: Calle 80 # 100-20 (opcional)" aria-label="Punto de partida">
     <button id="calc">Ordenar</button>
@@ -155,6 +159,12 @@ details.cfg summary{cursor:pointer;font-weight:600;min-height:32px}
     <div><label for="cMin">Minutos del primer aviso</label><input id="cMin" type="number" min="1" max="60"></div>
     <div><label for="cPin">Clave de la app (si la configuraste)</label><input id="cPin" type="password" autocomplete="off"></div>
   </div>
+  <div class="two">
+    <div><label for="kNombre">Nombre del coordinador</label><input id="kNombre" placeholder="Ej: Carlos"></div>
+    <div><label for="kTel">WhatsApp del coordinador</label><input id="kTel" inputmode="tel" placeholder="Ej: 3001234567"></div>
+  </div>
+  <label for="k1">Aviso al coordinador: inicio — {conductor} {placa} {tipo} {hora} {n} {nombres}</label><textarea id="k1"></textarea>
+  <label for="k2">Aviso al coordinador: fin</label><textarea id="k2"></textarea>
   <label for="t1">Aviso “ya voy” — {saludo} {nombre} {conductor} {placa} {min}</label><textarea id="t1"></textarea>
   <label for="t2">Aviso “llegué” (entrada: en su casa)</label><textarea id="t2"></textarea>
   <label for="t3">Aviso “ya voy” (salida: hacia el aeropuerto)</label><textarea id="t3"></textarea>
@@ -174,7 +184,9 @@ const DEF={nombre:'Edward Martínez',placa:'QZS835',min:7,
  t1:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Estoy a {min} minutos para recogerte.',
  t2:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Ya llegué a tu dirección, te espero afuera.',
  t3:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Estoy a {min} minutos del aeropuerto para recogerte.',
- t4:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Ya estoy en el aeropuerto, te espero en el punto de recogida.'};
+ t4:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Ya estoy en el aeropuerto, te espero en el punto de recogida.',
+ k1:'Inicio recorrido. {conductor}, placa {placa}. {tipo} {hora}, {n} pasajeros: {nombres}.',
+ k2:'Recorrido finalizado. {conductor}, placa {placa}. {tipo} {hora}, {n} pasajeros: {nombres}.'};
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let cfg=Object.assign({},DEF,load('rr_cfg',{}));
@@ -261,6 +273,14 @@ function km(){const st=S.tipo==='SALIDA'?AIR:(S.inicioPt||null),end=S.tipo==='SA
 /* ---- messages ---- */
 const saludo=()=>{const h=new Date().getHours();return h>=5&&h<12?'Buenos días':h>=12&&h<19?'Buenas tardes':'Buenas noches'};
 function msg(k,p){return cfg[k].replace(/\{saludo\}/g,saludo()).replace(/\{nombre\}/g,p.pila?' '+p.pila:'').replace(/\{conductor\}/g,cfg.nombre).replace(/\{placa\}/g,cfg.placa||'').replace(/\{min\}/g,cfg.min)}
+function kmsg(k){const tipo=S.tipo==='SALIDA'?'Salida':'Entrada';const names=S.orden.map(i=>short(S.pax[i])).join(', ');
+  return (cfg[k]||DEF[k]).replace(/\{saludo\}/g,saludo()).replace(/\{conductor\}/g,cfg.nombre).replace(/\{placa\}/g,cfg.placa||'').replace(/\{tipo\}/g,tipo).replace(/\{hora\}/g,S.hora||'').replace(/\{n\}/g,S.pax.length).replace(/\{nombres\}/g,names).replace(/\s+([.,])/g,'$1')}
+function coordHTML(){
+  if(!phone(cfg.kTel))return `<button data-kcfg="1" style="grid-column:1/-1">Agregar WhatsApp del coordinador</button>`;
+  const k=S.kSent||{},who=cfg.kNombre?' a '+esc(cfg.kNombre):' al coordinador';
+  return `<a class="btn wa${k.k1?' sent':''}" data-k="k1" href="#" target="_blank" rel="noopener">${k.k1?'✓ Inicio avisado':'Avisar inicio'+who}</a>
+  <a class="btn wa${k.k2?' sent':''}" data-k="k2" href="#" target="_blank" rel="noopener">${k.k2?'✓ Fin avisado':'Avisar fin'+who}</a>`;
+}
 function phone(t){let d=String(t||'').replace(/\D/g,'');if(d.length===10&&d[0]==='3')d='57'+d;return d}
 const wazeQ=a=>'https://waze.com/ul?q='+encodeURIComponent(a+', Bogotá, Colombia')+'&navigate=yes';
 const gmap=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a+', Bogotá, Colombia');
@@ -353,7 +373,7 @@ function render(){
   const s=S.tipo==='SALIDA';
   $('#tipo').textContent=S.tipo;$('#titulo').textContent=s?'Aeropuerto → Casas':'Casas → Aeropuerto';
   const k=km();$('#meta').textContent=`${S.pax.length} pasajeros${S.hora?' · hora '+S.hora:''}${cfg.placa?' · placa '+cfg.placa:''} · recorrido estimado ≈ ${k.toFixed(1)} km`;
-  $('#inicio').value=S.inicio||'';
+  $('#inicio').value=S.inicio||'';$('#coord').innerHTML=coordHTML();
   let h='',n=1;
   if(s)h+=airHTML();
   for(const i of S.orden)h+=stopHTML(S.pax[i],i,n++);
@@ -425,12 +445,17 @@ function renderAlts(){
       <p>${esc(a.o.map(i=>short(S.pax[i])).join(' → '))}</p>
       <div class="mini"><a class="btn" href="${esc(gdir(a.o))}" target="_blank" rel="noopener">Ver en Google Maps (tiempo real)</a>${a.j!=null&&a.j>0?`<button data-c="${a.j}">${cmp===a.j?'Quitar del esquema':'Comparar en el esquema'}</button>`:''}${isCur?'':`<button data-u="${a.j}">Usar este orden</button>`}</div></li>`}).join('');
 }
+$('#coord').addEventListener('click',e=>{
+  const c=e.target.closest('[data-kcfg]');if(c){const d=document.querySelector('details.cfg');d.open=true;d.scrollIntoView({behavior:'smooth'});setTimeout(()=>$('#kNombre').focus(),400);return}
+  const a=e.target.closest('[data-k]');if(!a||!S)return;
+  a.href='https://wa.me/'+phone(cfg.kTel)+'?text='+encodeURIComponent(kmsg(a.dataset.k));
+  S.kSent=S.kSent||{};S.kSent[a.dataset.k]=true;save('rr_trip',S);setTimeout(render,400)});
 $('#verMapa').addEventListener('click',()=>{const m=$('#mapa');m.hidden=!m.hidden;$('#verMapa').setAttribute('aria-expanded',String(!m.hidden));$('#verMapa').textContent=m.hidden?'Ver ruta completa y comparar órdenes':'Ocultar mapa de la ruta';if(!m.hidden){if(!S.alts)optimize();renderAlts();drawMap();m.scrollIntoView({behavior:'smooth',block:'start'})}});
 $('#alts').addEventListener('click',e=>{const c=e.target.closest('[data-c]'),u=e.target.closest('[data-u]');
   if(c){const j=+c.dataset.c;cmp=cmp===j?0:j}
   if(u){S.orden=S.alts[+u.dataset.u].slice();cmp=0;save('rr_trip',S);render()}
   renderAlts();drawMap()});
-function fillCfg(){$('#cPin').value=cfg.pin||'';$('#cNombre').value=cfg.nombre;$('#cPlaca').value=cfg.placa||'';$('#cMin').value=cfg.min;for(const t of['t1','t2','t3','t4'])$('#'+t).value=cfg[t]}
+function fillCfg(){$('#cPin').value=cfg.pin||'';$('#cNombre').value=cfg.nombre;$('#cPlaca').value=cfg.placa||'';$('#cMin').value=cfg.min;for(const t of['t1','t2','t3','t4','k1','k2'])$('#'+t).value=cfg[t];$('#kNombre').value=cfg.kNombre||'';$('#kTel').value=cfg.kTel||''}
 
 /* ---- events ---- */
 function setImg(f){if(!f)return;img=f;try{URL.revokeObjectURL($('#prev').src)}catch(e){}$('#prev').src=URL.createObjectURL(f);$('#prev').hidden=false;$('#drop').classList.add('has');$('#read').disabled=false;$('#status').className='status';$('#status').textContent='Foto lista. Toca “Leer tabla y armar ruta”.'}
@@ -473,8 +498,8 @@ $('#stops').addEventListener('click',e=>{
   else if(a==='ok'){const p=S.pax[i];for(const inp of b.closest('.card').querySelectorAll('input[data-f]'))p[inp.dataset.f]=inp.value.trim();p.direccion=p.direccion||p.direccion_nav;p.coherente=null;p.nota='';p.calle=null;p.carrera=null;enrich(p);editing=-1;optimize()}
   save('rr_trip',S);render();
 });
-for(const id of['cNombre','cPlaca','cMin','cPin','t1','t2','t3','t4'])$('#'+id).addEventListener('input',()=>{cfg.pin=$('#cPin').value;cfg.nombre=$('#cNombre').value;cfg.placa=$('#cPlaca').value.trim().toUpperCase();cfg.min=Math.max(1,+$('#cMin').value||7);for(const t of['t1','t2','t3','t4'])cfg[t]=$('#'+t).value;save('rr_cfg',cfg);if(S&&id==='cMin')render()});
-$('#resetT').addEventListener('click',()=>{for(const t of['t1','t2','t3','t4'])cfg[t]=DEF[t];save('rr_cfg',cfg);fillCfg()});
+for(const id of['cNombre','cPlaca','cMin','cPin','t1','t2','t3','t4','k1','k2','kNombre','kTel'])$('#'+id).addEventListener('input',()=>{cfg.pin=$('#cPin').value;cfg.kNombre=$('#kNombre').value.trim();cfg.kTel=$('#kTel').value.trim();cfg.k1=$('#k1').value;cfg.k2=$('#k2').value;cfg.nombre=$('#cNombre').value;cfg.placa=$('#cPlaca').value.trim().toUpperCase();cfg.min=Math.max(1,+$('#cMin').value||7);for(const t of['t1','t2','t3','t4'])cfg[t]=$('#'+t).value;save('rr_cfg',cfg);if(S&&['cMin','kTel','kNombre'].includes(id))render()});
+$('#resetT').addEventListener('click',()=>{for(const t of['t1','t2','t3','t4','k1','k2'])cfg[t]=DEF[t];save('rr_cfg',cfg);fillCfg()});
 $('#clear').addEventListener('click',newTrip);
 fillCfg();render();
 }
