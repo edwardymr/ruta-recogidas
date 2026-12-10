@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ruta de recogidas</title>
+<meta name="description" content="Herramienta para conductores de transporte en Bogotá: se sube la foto de la tabla de recogidas, se leen los pasajeros, se detecta si el servicio es de entrada o salida del aeropuerto y se ordena la ruta. Cada parada tiene botones para navegar con Waze y avisar por WhatsApp. Funciona como una hoja de ruta o planilla de despacho.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical, calm, a driver's tool used one-handed at 3 a.m.
+   IDEA: a dispatch route sheet — numbered stops joined by a yellow road line.
+   PICTURE: the route itself, big stop numbers on a vertical line ending at the airport.
+   COLOUR and TYPE: white / asphalt night, road-sign yellow line, Waze cyan, WhatsApp green; Barlow (road signage feel).
+   LAYOUT: one column, thumb-sized buttons, settings tucked below. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f3,#111315);--card:light-dark(#fff,#1b1e21);--ink:light-dark(#15181b,#eef0f2);--mute:light-dark(#5d646b,#9aa3ab);--line:light-dark(#e2e3df,#2b2f33);--road:#ffc21a;--waze:#1fb9ec;--wa:#1faa59;--warn:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700}
+.wrap{max-width:720px;margin:0 auto;padding:20px 16px 60px}
+button,.btn,input,textarea{font:inherit;font-size:16px}
+button,.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600}
+button:focus-visible,.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--waze);outline-offset:2px}
+input,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:8px 12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
+.sub{color:var(--mute);margin:4px 0 0}
+.drop{display:grid;gap:12px;background:var(--card);border:2px dashed var(--line);border-radius:16px;padding:16px}
+.drop.has{border-style:solid}
+.drop label.pick{display:flex;align-items:center;gap:14px;cursor:pointer}
+.drop img{width:100%;max-height:150px;object-fit:contain;border-radius:8px;background:var(--bg)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.status{font-size:14px;color:var(--mute);min-height:1.5em;white-space:pre-wrap}
+.status.err{color:var(--warn)}
+</style>
+<header class="top">
+  <div><h1>Ruta de recogidas</h1><p class="sub">Sube la foto de la tabla y la app arma la ruta.</p></div>
+</header>
+<section class="drop" id="drop">
+  <label class="pick" for="file">
+    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="3" y="8" width="38" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M3 15h38M3 22h38M3 29h38M17 8v28M30 8v28" stroke="currentColor" stroke-width="1.5" opacity=".5"/></svg>
+    <span><b>Elegir foto de la tabla</b><br><span class="sub" style="margin:0">Captura de WhatsApp, JPG o PNG. También puedes pegarla (Ctrl+V o mantener presionado y Pegar).</span></span>
+  </label>
+  <input type="file" id="file" accept="image/*" hidden>
+  <div id="pasteBox" contenteditable="true" aria-label="Pegar imagen aquí" style="min-height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--mute);font-size:15px">Toca aquí y pega la imagen</div>
+  <img id="prev" alt="Vista previa de la tabla" hidden>
+  <div class="row">
+    <button class="primary" id="read" disabled>Leer tabla y armar ruta</button>
+    <button id="add">Agregar pasajero a mano</button>
+  </div>
+  <div class="status" id="status" role="status"></div>
+</section>
+
+<style>
+.trip{margin-top:22px;display:none}
+.trip.on{display:block}
+.badge{display:inline-block;font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:15px;padding:4px 10px;border-radius:6px;background:var(--road);color:#15181b}
+.summary{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:8px 0 6px}
+.summary h2{font-size:28px;margin:0;line-height:1.1}
+.meta{color:var(--mute);font-size:15px}
+.start{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0 4px}
+.hint{font-size:13px;color:var(--mute);margin:4px 0 0}
+.nuevo{float:right;margin:0 0 8px 12px}
+.nuevo.armed{background:var(--warn);border-color:var(--warn);color:#fff}
+</style>
+<section class="trip" id="trip">
+  <button class="nuevo" id="nuevo">Nuevo recorrido</button>
+  <div class="summary">
+    <span class="badge" id="tipo">ENTRADA</span>
+    <h2 id="titulo">Casa → Aeropuerto</h2>
+  </div>
+  <div class="meta" id="meta"></div>
+  <div class="start">
+    <input id="inicio" placeholder="¿Desde dónde sales? Ej: Calle 80 # 100-20 (opcional)" aria-label="Punto de partida">
+    <button id="calc">Ordenar</button>
+  </div>
+  <p class="hint">El orden sale de la malla de calles y carreras de Bogotá (y rodea el aeropuerto). El tráfico lo resuelve Waze en cada tramo. Puedes subir o bajar paradas con las flechas.</p>
+  <button class="primary" id="verMapa" style="width:100%;margin-top:12px" aria-expanded="false">Ver ruta completa y comparar órdenes</button>
+
+<style>
+.mapa{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.fig{position:relative;min-height:340px;height:min(62vh,460px);border-radius:10px;background:light-dark(#eef0ea,#16191c);overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font-family:Barlow,sans-serif;paint-order:stroke;stroke:light-dark(#eef0ea,#16191c);stroke-width:4px;stroke-linejoin:round}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin:8px 2px 0}
+.legend i{display:inline-block;width:22px;height:5px;border-radius:3px;vertical-align:middle;margin-right:6px}
+.alts{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
+.alt{border:1px solid var(--line);border-radius:12px;padding:12px}
+.alt.sel{border-color:var(--ink);border-width:2px}
+.alt h3{font-family:"Barlow Semi Condensed",sans-serif;font-size:19px;margin:0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.alt h3 span{white-space:nowrap;color:var(--mute);font-weight:600}
+.alt p{margin:4px 0 0;font-size:15px}
+</style>
+  <div class="mapa" id="mapa" hidden>
+    <div class="fig" id="fig"><svg id="svg" role="img" aria-label="Esquema de la ruta sobre la malla de Bogotá"></svg></div>
+    <div class="legend"><span><i style="background:var(--road)"></i>Orden elegido</span><span><i style="background:#8a93a0;height:3px"></i>Opción que comparas</span><span><i style="background:light-dark(#cfd3c8,#2b3034)"></i>Pistas de El Dorado (no se cruzan)</span><span>Norte arriba · esquema por calles y carreras, no a escala exacta</span></div>
+    <p class="hint">Para ver las calles reales, la distancia y el tiempo con tráfico, abre cada opción en Google Maps y compara los minutos. Así confirmas cuál orden es mejor antes de salir.</p>
+    <ol class="alts" id="alts"></ol>
+  </div>
+
+<style>
+.stops{list-style:none;margin:18px 0 0;padding:0;position:relative}
+.stop{position:relative;padding:0 0 18px 58px}
+.stop::before{content:"";position:absolute;left:21px;top:44px;bottom:0;width:6px;background:var(--road);border-radius:3px}
+.stop:last-child::before{display:none}
+.num{position:absolute;left:0;top:0;width:48px;height:48px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:24px}
+.stop.done .num{background:var(--wa);color:#fff}
+.stop.air .num{background:var(--road);color:#15181b}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.stop.done .card{opacity:.6}
+.nm{font-weight:600;font-size:17px;margin:0}
+.addr{font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:23px;line-height:1.15;margin:4px 0 2px}
+.small{font-size:14px;color:var(--mute)}
+.flag{font-size:14px;color:var(--warn);margin:6px 0 0}
+.acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.waze{background:var(--waze);border-color:var(--waze);color:#06212c}
+.wa{background:var(--wa);border-color:var(--wa);color:#fff}
+.mini{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.mini button,.mini a{min-height:40px;font-size:14px;padding:6px 10px}
+.edit{display:grid;gap:8px;margin-top:10px}
+.tel{white-space:nowrap}
+</style>
+  <ol class="stops" id="stops"></ol>
+</section>
+
+<style>
+details.cfg{margin-top:26px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+details.cfg summary{cursor:pointer;font-weight:600;min-height:32px}
+.cfg label{display:block;font-size:14px;color:var(--mute);margin-top:10px}
+.cfg textarea{min-height:70px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+</style>
+<details class="cfg">
+  <summary>Datos del conductor y mensajes</summary>
+  <div class="two">
+    <div><label for="cNombre">Nombre del conductor</label><input id="cNombre"></div>
+    <div><label for="cPlaca">Placa</label><input id="cPlaca"></div>
+  </div>
+  <div class="two">
+    <div><label for="cMin">Minutos del primer aviso</label><input id="cMin" type="number" min="1" max="60"></div>
+    <div><label for="cPin">Clave de la app (si la configuraste)</label><input id="cPin" type="password" autocomplete="off"></div>
+  </div>
+  <label for="t1">Aviso “ya voy” — {saludo} {nombre} {conductor} {placa} {min}</label><textarea id="t1"></textarea>
+  <label for="t2">Aviso “llegué” (entrada: en su casa)</label><textarea id="t2"></textarea>
+  <label for="t3">Aviso “ya voy” (salida: hacia el aeropuerto)</label><textarea id="t3"></textarea>
+  <label for="t4">Aviso “llegué” (salida: en el aeropuerto)</label><textarea id="t4"></textarea>
+  <div class="row" style="margin-top:12px"><button id="resetT">Restaurar mensajes</button><button id="clear">Borrar ruta actual</button></div>
+  <p class="hint">El saludo cambia solo: buenos días (5:00–11:59), buenas tardes (12:00–18:59), buenas noches (19:00–4:59), según la hora en que tocas el botón.</p>
+</details>
+
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const AIR={nm:'Aeropuerto El Dorado',addr:'Aeropuerto El Dorado',cl:26,cr:103,ll:'4.70159,-74.14690'};
+const DEF={nombre:'Edward Martínez',placa:'',min:7,
+ t1:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Estoy a {min} minutos para recogerte.',
+ t2:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Ya llegué a tu dirección, te espero afuera.',
+ t3:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Estoy a {min} minutos del aeropuerto para recogerte.',
+ t4:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Ya estoy en el aeropuerto, te espero en el punto de recogida.'};
+const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let cfg=Object.assign({},DEF,load('rr_cfg',{}));
+let S=load('rr_trip',null);
+let img=null, editing=-1, cmp=0;
+
+/* ---- Bogotá address grid ---- */
+const CALLE=/^(calle|cll|cl|clle|ac|avenida calle|av calle|diagonal|dg|diag)$/;
+const CARRERA=/^(carrera|cra|kra|kr|cr|crr|ak|avenida carrera|av carrera|transversal|tv|trans|tr)$/;
+const letterVal=l=>l?Math.min(0.08*(l.charCodeAt(0)-96),0.6):0;
+function parseAddr(raw){
+  let s=String(raw||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/n[°ºo]\.?\s*/g,'# ').replace(/\s+/g,' ').trim();
+  s=s.replace(/^(av\.?|avenida)\s+(calle|carrera|cl|cra|kr|ak|ac)\b/,'$2');
+  const m=s.match(/^(avenida calle|avenida carrera|calle|cll|clle|cl|ac|diagonal|diag|dg|carrera|cra|kra|kr|crr|cr|ak|transversal|trans|tv|tr)\.?\s*(\d{1,3})\s*([a-z](?![a-z]))?\s*(bis)?\s*([a-z](?![a-z]))?\s*(sur|este)?\s*(?:#|no\.?|numero)?\s*(\d{1,3})\s*([a-z](?![a-z]))?\s*(bis)?\s*([a-z](?![a-z]))?\s*[-–]?\s*(\d{1,3})\s*(sur|este)?\b(.*)$/);
+  if(!m)return null;
+  const [,via,n1,l1,b1,l1b,z1,n2,l2,b2,l2b,pl,z2,rest]=m;
+  const isCalle=CALLE.test(via), isCra=CARRERA.test(via);
+  if(!isCalle&&!isCra)return null;
+  const zone=z1||z2||'';
+  let p=+n1+letterVal(l1)+(b1?0.1:0)+letterVal(l1b), c=+n2+letterVal(l2)+(b2?0.1:0)+letterVal(l2b)+Math.min(+pl,99)/110;
+  let cl=isCalle?p:c, cr=isCalle?c:p;
+  if(zone==='sur')cl=-cl; if(zone==='este')cr=-cr;
+  const up=x=>x?x.toUpperCase():'';
+  const name={calle:'Calle',cll:'Calle',clle:'Calle',cl:'Calle',ac:'Avenida Calle','avenida calle':'Avenida Calle',diagonal:'Diagonal',diag:'Diagonal',dg:'Diagonal',carrera:'Carrera',cra:'Carrera',kra:'Carrera',kr:'Carrera',crr:'Carrera',cr:'Carrera',ak:'Avenida Carrera','avenida carrera':'Avenida Carrera',transversal:'Transversal',trans:'Transversal',tv:'Transversal',tr:'Transversal'}[via];
+  const nav=`${name} ${n1}${up(l1)}${b1?' Bis':''}${l1b?' '+up(l1b):''}${z1?' '+(z1==='sur'?'Sur':'Este'):''} # ${n2}${up(l2)}${b2?' Bis':''}${l2b?' '+up(l2b):''}-${pl}${z2?' '+(z2==='sur'?'Sur':'Este'):''}`;
+  return {cl,cr,nav,extra:rest.replace(/^[\s,.-]+/,'').trim()};
+}
+/* road distance in grid blocks (~110 m): mostly Manhattan, detours around the El Dorado runways */
+function dist(a,b){
+  let dcl=Math.abs(a.cl-b.cl), dcr=Math.abs(a.cr-b.cr);
+  const north=x=>x.cl>27&&x.cl<92, south=x=>x.cl<=27;
+  if(a.cr>97&&b.cr>97&&((north(a)&&south(b))||(north(b)&&south(a))))dcr=(a.cr-95)+(b.cr-95);
+  return 0.65*(dcl+dcr)+0.35*1.25*Math.hypot(dcl,dcr);
+}
+function perms(arr){if(arr.length<2)return[arr.slice()];const o=[];arr.forEach((x,i)=>{for(const p of perms(arr.filter((_,j)=>j!==i)))o.push([x,...p])});return o}
+function pathLen(seq,start,end){let t=0,prev=start;for(const p of seq){if(prev)t+=dist(prev,p);prev=p}if(end&&prev)t+=dist(prev,end);return t}
+function optimize(){
+  const idx=S.pax.map((p,i)=>i).filter(i=>S.pax[i].cl!=null);
+  const unk=S.pax.map((p,i)=>i).filter(i=>S.pax[i].cl==null);
+  const st=S.tipo==='SALIDA'?AIR:(S.inicioPt||null), end=S.tipo==='SALIDA'?null:AIR;
+  let best=idx;S.alts=[];
+  if(idx.length<=8){const all=perms(idx).map(p=>({o:p,l:pathLen(p.map(i=>S.pax[i]),st,end)}));all.sort((a,b)=>a.l-b.l);best=all[0].o;
+    for(const a of all){if(S.alts.length>=3)break;if(!S.alts.some(x=>Math.abs(x.l-a.l)<0.5&&x.o.join()===a.o.slice().reverse().join()))S.alts.push(a.o.concat(unk))}}
+  else{ // nearest neighbour + 2-opt
+    let left=idx.slice(),cur=st||S.pax[left[0]];best=[];
+    while(left.length){left.sort((a,b)=>dist(cur,S.pax[a])-dist(cur,S.pax[b]));const n=left.shift();best.push(n);cur=S.pax[n]}
+    let imp=true;while(imp){imp=false;for(let i=0;i<best.length-1;i++)for(let j=i+1;j<best.length;j++){const c=best.slice(0,i).concat(best.slice(i,j+1).reverse(),best.slice(j+1));if(pathLen(c.map(k=>S.pax[k]),st,end)<pathLen(best.map(k=>S.pax[k]),st,end)-1e-9){best=c;imp=true}}}
+  }
+  S.orden=best.concat(unk);
+  if(!S.alts.length)S.alts=[S.orden.slice()];
+  cmp=0;
+}
+function lenOf(ord){const st=S.tipo==='SALIDA'?AIR:(S.inicioPt||null),end=S.tipo==='SALIDA'?null:AIR;return pathLen(ord.map(i=>S.pax[i]).filter(p=>p.cl!=null),st,end)*0.11}
+function km(){const st=S.tipo==='SALIDA'?AIR:(S.inicioPt||null),end=S.tipo==='SALIDA'?null:AIR;return pathLen(S.orden.map(i=>S.pax[i]).filter(p=>p.cl!=null),st,end)*0.11}
+
+/* ---- messages ---- */
+const saludo=()=>{const h=new Date().getHours();return h>=5&&h<12?'Buenos días':h>=12&&h<19?'Buenas tardes':'Buenas noches'};
+function msg(k,p){return cfg[k].replace(/\{saludo\}/g,saludo()).replace(/\{nombre\}/g,p.pila?' '+p.pila:'').replace(/\{conductor\}/g,cfg.nombre).replace(/\{placa\}/g,cfg.placa||S?.placa||'').replace(/\{min\}/g,cfg.min)}
+function phone(t){let d=String(t||'').replace(/\D/g,'');if(d.length===10&&d[0]==='3')d='57'+d;return d}
+const wazeQ=a=>'https://waze.com/ul?q='+encodeURIComponent(a+', Bogotá, Colombia')+'&navigate=yes';
+const gmap=a=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a+', Bogotá, Colombia');
+
+/* ---- data from Claude ---- */
+function enrich(p){
+  const src=p.direccion_nav||p.direccion||'';
+  const g=parseAddr(src)||parseAddr(p.direccion||'');
+  p.flags=[];
+  if(g){p.nav=g.nav;p.cl=g.cl;p.cr=g.cr;if(!p.complemento&&g.extra)p.complemento=g.extra;
+    if(typeof p.calle==='number'&&typeof p.carrera==='number'&&(Math.abs(p.calle-g.cl)>6||Math.abs(p.carrera-g.cr)>6))p.flags.push('La lectura de la dirección no coincide del todo: revisa en el mapa.');}
+  else if(typeof p.calle==='number'&&typeof p.carrera==='number'){p.nav=src;p.cl=p.calle;p.cr=p.carrera;p.flags.push('Dirección con formato poco común: confirma en el mapa antes de salir.')}
+  else{p.nav=src;p.cl=null;p.cr=null;p.flags.push('No pude ubicar esta dirección en la malla: edítala o muévela a mano.')}
+  if(p.coherente===false)p.flags.push('La dirección no parece del barrio '+(p.barrio||'indicado')+'. Confírmala con el pasajero.');
+  if(p.nota)p.flags.push(p.nota);
+  return p;
+}
+
+async function shrink(file){
+  try{const bm=await createImageBitmap(file);const k=Math.min(1,2400/Math.max(bm.width,bm.height));
+    if(k===1&&file.size<3e6)return file;
+    const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',0.92));}catch(e){return file}
+}
+const b64=blob=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(blob)});
+async function readTable(){
+  const st=$('#status');st.className='status';
+  $('#read').disabled=true;st.textContent='Leyendo la tabla… (puede tardar unos 20 segundos)';
+  try{
+    const blob=await shrink(img);
+    const res=await fetch('/api/leer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:await b64(blob),mime:blob.type||'image/jpeg',pin:cfg.pin||''})});
+    const out=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(out.error||('error '+res.status));
+    const t=out.text||'';const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+    if(!Array.isArray(j.pasajeros)||!j.pasajeros.length)throw new Error('No encontré pasajeros en la imagen.');
+    S={tipo:/SAL/i.test(j.tipo)?'SALIDA':'ENTRADA',hora:j.hora||'',placa:j.placa||'',pax:j.pasajeros.map(enrich),orden:[],done:{},inicio:S?.inicio||'',inicioPt:S?.inicioPt||null};
+    if(S.placa&&!load('rr_cfg',{}).placa){cfg.placa=S.placa;fillCfg()}
+    optimize();save('rr_trip',S);render();
+    st.textContent=`Listo: ${S.pax.length} pasajeros. Revisa las alertas y confirma cada dirección con “Ver en mapa”.`;
+  }catch(e){st.className='status err';st.textContent='No pude leer la tabla: '+(e.message||e)+'. Intenta con una foto más nítida o agrega a mano.'}
+  $('#read').disabled=false;
+}
+
+/* ---- render ---- */
+function stopHTML(p,i,n){
+  const salida=S.tipo==='SALIDA', tel=phone(p.telefono), done=S.done[i];
+  if(editing===i)return `<li class="stop"><span class="num">${n}</span><div class="card"><div class="edit">
+    <input data-f="nombre" value="${esc(p.nombre)}" placeholder="Nombre" aria-label="Nombre">
+    <input data-f="pila" value="${esc(p.pila)}" placeholder="Nombre para el mensaje" aria-label="Nombre para el mensaje">
+    <input data-f="telefono" value="${esc(p.telefono)}" placeholder="Teléfono" inputmode="tel" aria-label="Teléfono">
+    <input data-f="direccion_nav" value="${esc(p.nav||p.direccion)}" placeholder="Dirección, ej: Carrera 118 # 23-28" aria-label="Dirección">
+    <input data-f="barrio" value="${esc(p.barrio)}" placeholder="Barrio" aria-label="Barrio">
+    <div class="row"><button class="primary" data-a="ok" data-i="${i}">Guardar</button><button data-a="del" data-i="${i}">Quitar pasajero</button></div></div></div></li>`;
+  return `<li class="stop${done?' done':''}"><span class="num">${n}</span><div class="card">
+    <p class="nm">${esc(p.nombre)}${p.aerolinea?` <span class="small">· ${esc(p.aerolinea)}</span>`:''}</p>
+    <p class="addr">${esc(p.nav||p.direccion)}</p>
+    <div class="small">${esc([p.complemento,p.barrio,p.localidad].filter(Boolean).join(' · '))}</div>
+    <div class="small tel">Tel. ${esc(p.telefono||'—')}</div>
+    ${p.flags&&p.flags.length?p.flags.map(f=>`<p class="flag">⚠ ${esc(f)}</p>`).join(''):''}
+    <div class="acts">
+      ${salida?'':`<a class="btn waze" href="${esc(wazeQ(p.nav||p.direccion))}" target="_blank" rel="noopener">Ir con Waze</a>`}
+      <a class="btn" href="${esc(gmap(p.nav||p.direccion))}" target="_blank" rel="noopener">${salida?'Ver dirección':'Ver en mapa'}</a>
+      ${tel?`<a class="btn wa" data-w="${salida?'t3':'t1'}" data-i="${i}" href="#" target="_blank" rel="noopener">Voy a ${esc(cfg.min)} min</a>
+      <a class="btn wa" data-w="${salida?'t4':'t2'}" data-i="${i}" href="#" target="_blank" rel="noopener">Ya llegué</a>`:''}
+      ${salida?`<a class="btn waze" href="${esc(wazeQ(p.nav||p.direccion))}" target="_blank" rel="noopener">Llevar con Waze</a>`:''}
+    </div>
+    <div class="mini"><button data-a="done" data-i="${i}">${done?'Deshacer':salida?'Entregado ✓':'Recogido ✓'}</button><button data-a="up" data-i="${i}" aria-label="Subir parada">↑</button><button data-a="down" data-i="${i}" aria-label="Bajar parada">↓</button><button data-a="edit" data-i="${i}">Editar</button></div>
+  </div></li>`;
+}
+function airHTML(n,first){
+  const s=S.tipo==='SALIDA';
+  return `<li class="stop air"><span class="num">✈</span><div class="card"><p class="nm">${s?'Recoger a todos':'Dejar a todos'}${S.hora?' · '+esc(S.hora):''}</p><p class="addr">Aeropuerto El Dorado</p><div class="small">Av. Calle 26 # 103-09</div>
+  <div class="acts"><a class="btn waze" href="https://waze.com/ul?ll=${AIR.ll}&navigate=yes" target="_blank" rel="noopener">Ir con Waze</a><a class="btn" href="${esc(gmap('Aeropuerto Internacional El Dorado'))}" target="_blank" rel="noopener">Ver en mapa</a></div>
+  ${s?'<p class="small" style="margin:10px 0 0">Avisa a cada pasajero con sus botones verdes de abajo antes de llegar.</p>':''}</div></li>`;
+}
+function render(){
+  if(!S){$('#trip').classList.remove('on');return}
+  $('#trip').classList.add('on');
+  const s=S.tipo==='SALIDA';
+  $('#tipo').textContent=S.tipo;$('#titulo').textContent=s?'Aeropuerto → Casas':'Casas → Aeropuerto';
+  const k=km();$('#meta').textContent=`${S.pax.length} pasajeros${S.hora?' · hora '+S.hora:''}${S.placa?' · móvil '+S.placa:''} · recorrido estimado ≈ ${k.toFixed(1)} km`;
+  $('#inicio').value=S.inicio||'';
+  let h='',n=1;
+  if(s)h+=airHTML();
+  for(const i of S.orden)h+=stopHTML(S.pax[i],i,n++);
+  if(!s)h+=airHTML();
+  $('#stops').innerHTML=h;
+  if(!S.alts)optimize();
+  renderAlts();drawMap();
+}
+/* ---- route map & comparison ---- */
+const short=p=>p.pila||String(p.nombre||'').split(/\s+/)[0]||'Pasajero';
+const gq=a=>String(a||'').replace(/#/g,'').replace(/\s+/g,' ').trim()+', Bogotá';
+function gdir(ord){
+  const s=S.tipo==='SALIDA', parts=[];
+  parts.push(s?'Aeropuerto Internacional El Dorado, Bogotá':(S.inicio?gq(S.inicio):''));
+  for(const i of ord){const p=S.pax[i];parts.push(gq(p.nav||p.direccion))}
+  if(!s)parts.push('Aeropuerto Internacional El Dorado, Bogotá');
+  return 'https://www.google.com/maps/dir/'+parts.map(encodeURIComponent).join('/');
+}
+function seqPts(ord){
+  const s=S.tipo==='SALIDA',out=[];
+  if(s)out.push(Object.assign({k:'air'},AIR));else if(S.inicioPt)out.push({k:'ini',cl:S.inicioPt.cl,cr:S.inicioPt.cr,nm:'Salida'});
+  ord.forEach((i,n)=>{const p=S.pax[i];if(p.cl!=null)out.push({k:'pax',cl:p.cl,cr:p.cr,nm:short(p),n:n+1})});
+  if(!s)out.push(Object.assign({k:'air'},AIR));
+  return out;
+}
+const svg=$('#svg');
+function drawMap(){
+  if(!S||$('#mapa').hidden)return;
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const main=seqPts(S.orden), alt=cmp>0&&S.alts[cmp]?seqPts(S.alts[cmp]):null;
+  const all=main.concat(alt||[]);
+  let x0=Math.min(...all.map(p=>p.cr)),x1=Math.max(...all.map(p=>p.cr)),y0=Math.min(...all.map(p=>p.cl)),y1=Math.max(...all.map(p=>p.cl));
+  const pad=6;x0-=pad;x1+=pad;y0-=pad;y1+=pad;
+  const k=Math.min((W-40)/(x1-x0),(H-40)/(y1-y0));
+  const ox=(W-k*(x1-x0))/2, oy=(H-k*(y1-y0))/2;
+  const X=cr=>ox+k*(x1-cr), Y=cl=>oy+k*(y1-cl); // west left, north up
+  const ink=getComputedStyle(document.body).color;
+  let h='';
+  const step=(x1-x0)>60?20:10;
+  for(let c=Math.ceil(x0/step)*step;c<=x1;c+=step)h+=`<line x1="${X(c)}" y1="0" x2="${X(c)}" y2="${H}" stroke="${ink}" stroke-opacity=".08"/>${W>=520?`<text x="${X(c)+3}" y="${H-6}" font-size="11" fill="${ink}" fill-opacity=".55">Cra ${c}</text>`:''}`;
+  for(let c=Math.ceil(y0/step)*step;c<=y1;c+=step)h+=`<line x1="0" y1="${Y(c)}" x2="${W}" y2="${Y(c)}" stroke="${ink}" stroke-opacity=".08"/>${W>=520?`<text x="4" y="${Y(c)-3}" font-size="11" fill="${ink}" fill-opacity=".55">Cl ${c<0?(-c)+' Sur':c}</text>`:''}`;
+  // runways zone (approx.)
+  const rx=X(Math.min(x1,135)),rw=X(100)-rx,ry=Y(Math.min(y1,62)),rh=Y(27)-ry;
+  if(rw>0&&rh>0)h+=`<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="8" fill="light-dark(#cfd3c8,#2b3034)" style="fill:light-dark(#cfd3c8,#2b3034)"/><text x="${rx+rw/2}" y="${ry+rh/2}" text-anchor="middle" font-size="12" fill="${ink}" fill-opacity=".6">Pistas El Dorado</text>`;
+  const line=(pts,st)=>`<polyline points="${pts.map(p=>X(p.cr)+','+Y(p.cl)).join(' ')}" fill="none" stroke-linejoin="round" stroke-linecap="round" ${st}/>`;
+  if(alt)h+=line(alt,'stroke="#8a93a0" stroke-width="3" stroke-dasharray="7 6"');
+  h+=line(main,'stroke="#ffc21a" stroke-width="6"');
+  // arrows at segment midpoints
+  for(let i=1;i<main.length;i++){const a=main[i-1],b=main[i],mx=(X(a.cr)+X(b.cr))/2,my=(Y(a.cl)+Y(b.cl))/2,ang=Math.atan2(Y(b.cl)-Y(a.cl),X(b.cr)-X(a.cr))*180/Math.PI;
+    h+=`<path d="M-6,-6 L6,0 L-6,6 Z" fill="#15181b" transform="translate(${mx},${my}) rotate(${ang})"/>`}
+  for(const p of main){
+    const x=X(p.cr),y=Y(p.cl);
+    if(p.k==='air')h+=`<circle cx="${x}" cy="${y}" r="15" fill="#ffc21a" stroke="#15181b" stroke-width="2"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="700" fill="#15181b" style="stroke:none">✈</text><text x="${x+19}" y="${y+5}" font-size="13" font-weight="600" fill="${ink}">Aeropuerto</text>`;
+    else if(p.k==='ini')h+=`<rect x="${x-10}" y="${y-10}" width="20" height="20" rx="4" fill="${ink}"/><text x="${x+15}" y="${y+5}" font-size="13" font-weight="600" fill="${ink}">${esc(p.nm)}</text>`;
+    else h+=`<circle cx="${x}" cy="${y}" r="15" fill="${ink}"/><text x="${x}" y="${y+6}" text-anchor="middle" font-size="16" font-weight="700" fill="var(--bg)" style="stroke:none;fill:var(--card)">${p.n}</text><text x="${x+19}" y="${y+5}" font-size="13" font-weight="600" fill="${ink}">${esc(p.nm)}</text>`;
+  }
+  svg.innerHTML=h;
+}
+const mapRO=new ResizeObserver(drawMap);mapRO.observe(svg);
+function renderAlts(){
+  if(!S||$('#mapa').hidden)return;
+  const cur=S.orden, list=[];
+  const same=(a,b)=>a.join()===b.join();
+  if(!S.alts.some(a=>same(a,cur)))list.push({o:cur,t:'Tu orden actual'});
+  S.alts.forEach((o,j)=>list.push({o,t:j===0?'Opción 1 · la más corta':'Opción '+(j+1),j}));
+  const base=lenOf(S.alts[0]||cur);
+  $('#alts').innerHTML=list.map(a=>{const l=lenOf(a.o),isCur=same(a.o,cur),diff=l-base;
+    return `<li class="alt${(a.j!=null&&a.j===cmp&&cmp>0)||(isCur&&cmp===0)?' sel':''}"><h3>${esc(a.t)}${isCur?' (en uso)':''}<span>≈ ${l.toFixed(1)} km${diff>0.05?` · +${diff.toFixed(1)}`:''}</span></h3>
+      <p>${esc(a.o.map(i=>short(S.pax[i])).join(' → '))}</p>
+      <div class="mini"><a class="btn" href="${esc(gdir(a.o))}" target="_blank" rel="noopener">Ver en Google Maps (tiempo real)</a>${a.j!=null&&a.j>0?`<button data-c="${a.j}">${cmp===a.j?'Quitar del esquema':'Comparar en el esquema'}</button>`:''}${isCur?'':`<button data-u="${a.j}">Usar este orden</button>`}</div></li>`}).join('');
+}
+$('#verMapa').addEventListener('click',()=>{const m=$('#mapa');m.hidden=!m.hidden;$('#verMapa').setAttribute('aria-expanded',String(!m.hidden));$('#verMapa').textContent=m.hidden?'Ver ruta completa y comparar órdenes':'Ocultar mapa de la ruta';if(!m.hidden){if(!S.alts)optimize();renderAlts();drawMap();m.scrollIntoView({behavior:'smooth',block:'start'})}});
+$('#alts').addEventListener('click',e=>{const c=e.target.closest('[data-c]'),u=e.target.closest('[data-u]');
+  if(c){const j=+c.dataset.c;cmp=cmp===j?0:j}
+  if(u){S.orden=S.alts[+u.dataset.u].slice();cmp=0;save('rr_trip',S);render()}
+  renderAlts();drawMap()});
+function fillCfg(){$('#cPin').value=cfg.pin||'';$('#cNombre').value=cfg.nombre;$('#cPlaca').value=cfg.placa||'';$('#cMin').value=cfg.min;for(const t of['t1','t2','t3','t4'])$('#'+t).value=cfg[t]}
+
+/* ---- events ---- */
+function setImg(f){if(!f)return;img=f;try{URL.revokeObjectURL($('#prev').src)}catch(e){}$('#prev').src=URL.createObjectURL(f);$('#prev').hidden=false;$('#drop').classList.add('has');$('#read').disabled=false;$('#status').className='status';$('#status').textContent='Foto lista. Toca “Leer tabla y armar ruta”.'}
+$('#file').addEventListener('change',e=>setImg(e.target.files[0]));
+document.addEventListener('paste',e=>{const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(it){e.preventDefault();setImg(it.getAsFile());$('#pasteBox').textContent='Imagen pegada ✓'}else if(e.target.id==='pasteBox'){e.preventDefault();$('#status').className='status err';$('#status').textContent='Lo que pegaste no es una imagen. Copia la imagen de la tabla e inténtalo otra vez.'}});
+$('#pasteBox').addEventListener('input',()=>{$('#pasteBox').textContent='Toca aquí y pega la imagen'});
+function newTrip(){S=null;editing=-1;cmp=0;img=null;save('rr_trip',null);
+  $('#file').value='';$('#prev').hidden=true;$('#prev').removeAttribute('src');$('#drop').classList.remove('has');$('#read').disabled=true;
+  $('#pasteBox').textContent='Toca aquí y pega la imagen';$('#mapa').hidden=true;$('#verMapa').setAttribute('aria-expanded','false');$('#verMapa').textContent='Ver ruta completa y comparar órdenes';
+  render();$('#status').className='status';$('#status').textContent='Listo para un nuevo recorrido: elige o pega la foto de la nueva tabla.';
+  window.scrollTo({top:0,behavior:'smooth'})}
+let armT=0;
+$('#nuevo').addEventListener('click',()=>{const b=$('#nuevo');
+  if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='¿Borrar esta ruta? Toca otra vez';clearTimeout(armT);armT=setTimeout(()=>{b.classList.remove('armed');b.textContent='Nuevo recorrido'},4000);return}
+  clearTimeout(armT);b.classList.remove('armed');b.textContent='Nuevo recorrido';newTrip();$('#file').click()});
+$('#read').addEventListener('click',readTable);
+$('#add').addEventListener('click',()=>{if(!S)S={tipo:'ENTRADA',hora:'',placa:cfg.placa||'',pax:[],orden:[],done:{},inicio:''};S.pax.push({nombre:'',telefono:'',direccion:'',flags:[]});S.orden.push(S.pax.length-1);S.alts=[S.orden.slice()];editing=S.pax.length-1;render()});
+$('#calc').addEventListener('click',()=>{if(!S)return;S.inicio=$('#inicio').value.trim();const g=parseAddr(S.inicio);S.inicioPt=g?{cl:g.cl,cr:g.cr}:null;
+  $('#status').className=S.inicio&&!g?'status err':'status';$('#status').textContent=S.inicio&&!g?'No entendí el punto de partida; ordené sin él. Usa formato “Calle 80 # 100-20”.':'Ruta reordenada.';optimize();save('rr_trip',S);render()});
+$('#stops').addEventListener('click',e=>{
+  const w=e.target.closest('[data-w]');
+  if(w){const p=S.pax[+w.dataset.i];w.href='https://wa.me/'+phone(p.telefono)+'?text='+encodeURIComponent(msg(w.dataset.w,p));return}
+  const b=e.target.closest('button[data-a]');if(!b)return;const i=+b.dataset.i,a=b.dataset.a,pos=S.orden.indexOf(i);
+  if(a==='done'){S.done[i]=!S.done[i]}
+  else if(a==='up'&&pos>0){[S.orden[pos-1],S.orden[pos]]=[S.orden[pos],S.orden[pos-1]]}
+  else if(a==='down'&&pos<S.orden.length-1){[S.orden[pos+1],S.orden[pos]]=[S.orden[pos],S.orden[pos+1]]}
+  else if(a==='edit'){editing=i}
+  else if(a==='del'){S.pax.splice(i,1);S.orden=S.orden.filter(x=>x!==i).map(x=>x>i?x-1:x);const d={};for(const k in S.done){const n=+k;if(n<i)d[n]=S.done[k];else if(n>i)d[n-1]=S.done[k]}S.done=d;editing=-1;if(!S.pax.length)S=null;else optimize()}
+  else if(a==='ok'){const p=S.pax[i];for(const inp of b.closest('.card').querySelectorAll('input[data-f]'))p[inp.dataset.f]=inp.value.trim();p.direccion=p.direccion||p.direccion_nav;p.coherente=null;p.nota='';p.calle=null;p.carrera=null;enrich(p);editing=-1;optimize()}
+  save('rr_trip',S);render();
+});
+for(const id of['cNombre','cPlaca','cMin','cPin','t1','t2','t3','t4'])$('#'+id).addEventListener('input',()=>{cfg.pin=$('#cPin').value;cfg.nombre=$('#cNombre').value;cfg.placa=$('#cPlaca').value.trim().toUpperCase();cfg.min=Math.max(1,+$('#cMin').value||7);for(const t of['t1','t2','t3','t4'])cfg[t]=$('#'+t).value;save('rr_cfg',cfg);if(S&&id==='cMin')render()});
+$('#resetT').addEventListener('click',()=>{for(const t of['t1','t2','t3','t4'])cfg[t]=DEF[t];save('rr_cfg',cfg);fillCfg()});
+$('#clear').addEventListener('click',newTrip);
+fillCfg();render();
+}
+</script>
+</body>
+</html>

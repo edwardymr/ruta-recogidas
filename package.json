@@ -1,0 +1,9 @@
+{
+  "name": "ruta-de-recogidas",
+  "version": "1.0.0",
+  "description": "Ruta de recogidas casa-aeropuerto en Bogotá: lee la tabla, ordena la ruta, Waze y WhatsApp.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
