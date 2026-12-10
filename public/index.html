@@ -83,7 +83,7 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
     <input id="inicio" placeholder="¿Desde dónde sales? Ej: Calle 80 # 100-20 (opcional)" aria-label="Punto de partida">
     <button id="calc">Ordenar</button>
   </div>
-  <p class="hint">El orden sale de la malla de calles y carreras de Bogotá (y rodea el aeropuerto). El tráfico lo resuelve Waze en cada tramo. Puedes subir o bajar paradas con las flechas.</p>
+  <p class="hint">Regla del orden: en <b>salida</b> deja primero al más cercano al aeropuerto; en <b>entrada</b> recoge primero al más lejano. Se calcula con la malla de calles y carreras de Bogotá (rodeando el aeropuerto). El tráfico lo resuelve Waze en cada tramo. Puedes subir o bajar paradas con las flechas.</p>
   <button class="primary" id="verMapa" style="width:100%;margin-top:12px" aria-expanded="false">Ver ruta completa y comparar órdenes</button>
 
 <style>
@@ -178,9 +178,27 @@ let img=null, editing=-1, cmp=0;
 /* ---- Bogotá address grid ---- */
 const CALLE=/^(calle|cll|cl|clle|ac|avenida calle|av calle|diagonal|dg|diag)$/;
 const CARRERA=/^(carrera|cra|kra|kr|cr|crr|ak|avenida carrera|av carrera|transversal|tv|trans|tr)$/;
+/* named avenues of Bogotá -> their calle/carrera number */
+const AVES=[
+ [/^(av\.?|avenida|ak)?\s*(c\.?|cdad\.?|ciudad)\s*(de\s*)?cali\b\.?/,'carrera 86'],
+ [/^(av\.?|avenida)?\s*cali\b\.?/,'carrera 86'],
+ [/^(av\.?|avenida|ak)\s*boyaca\b\.?/,'carrera 72'],
+ [/^(av\.?|avenida)\s*(la\s*)?esperanza\b\.?/,'calle 24'],
+ [/^(av\.?|avenida|ac)\s*(el\s*)?dorado\b\.?/,'calle 26'],
+ [/^(av\.?|avenida)?\s*(nqs|norte quito sur|ciudad de quito)\b\.?/,'carrera 30'],
+ [/^(av\.?|avenida|ak)\s*68\b\.?/,'carrera 68'],
+ [/^(av\.?|avenida)\s*(rojas|rojas pinilla)\b\.?/,'carrera 70'],
+ [/^(av\.?|avenida)\s*chile\b\.?/,'calle 72'],
+ [/^(av\.?|avenida)\s*caracas\b\.?/,'carrera 14'],
+ [/^(av\.?|avenida)\s*centenario\b\.?/,'calle 13'],
+ [/^(av\.?|avenida)\s*pepe sierra\b\.?/,'calle 116'],
+ [/^(autopista|auto\.?)\s*norte\b\.?/,'carrera 45'],
+ [/^(av\.?|avenida)\s*(calle\s*)?80\b\.?/,'calle 80'],
+];
 const letterVal=l=>l?Math.min(0.08*(l.charCodeAt(0)-96),0.6):0;
 function parseAddr(raw){
-  let s=String(raw||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/n[°ºo]\.?\s*/g,'# ').replace(/\s+/g,' ').trim();
+  let s=String(raw||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/n[°º]\.?\s*/g,'# ').replace(/\bno\.?\s*(?=\d)/g,'# ').replace(/\s+/g,' ').trim();
+  for(const [re,road] of AVES){if(re.test(s)){s=s.replace(re,road);break}}
   s=s.replace(/^(av\.?|avenida)\s+(calle|carrera|cl|cra|kr|ak|ac)\b/,'$2');
   const m=s.match(/^(avenida calle|avenida carrera|calle|cll|clle|cl|ac|diagonal|diag|dg|carrera|cra|kra|kr|crr|cr|ak|transversal|trans|tv|tr)\.?\s*(\d{1,3})\s*([a-z](?![a-z]))?\s*(bis)?\s*([a-z](?![a-z]))?\s*(sur|este)?\s*(?:#|no\.?|numero)?\s*(\d{1,3})\s*([a-z](?![a-z]))?\s*(bis)?\s*([a-z](?![a-z]))?\s*[-–]?\s*(\d{1,3})\s*(sur|este)?\b(.*)$/);
   if(!m)return null;
@@ -203,6 +221,15 @@ function dist(a,b){
   if(a.cr>97&&b.cr>97&&((north(a)&&south(b))||(north(b)&&south(a))))dcr=(a.cr-95)+(b.cr-95);
   return 0.65*(dcl+dcr)+0.35*1.25*Math.hypot(dcl,dcr);
 }
+/* cost = driver km + time each passenger spends in the car.
+   Salida: drops the one closest to the airport first. Entrada: picks the farthest first. */
+function cost(seq,st,end){
+  const pts=(st?[st]:[]).concat(seq,end?[end]:[]);const legs=[];for(let i=1;i<pts.length;i++)legs.push(dist(pts[i-1],pts[i]));
+  const tot=legs.reduce((a,b)=>a+b,0);let ride=0;
+  if(S.tipo==='SALIDA'){let acc=0;for(const l of legs){acc+=l;ride+=acc}}
+  else{let rem=tot;const off=st?1:0;for(let i=0;i<seq.length;i++){rem-=(i===0&&!st)?0:legs[i-1+off]??0;ride+=rem}}
+  return tot+ride;
+}
 function perms(arr){if(arr.length<2)return[arr.slice()];const o=[];arr.forEach((x,i)=>{for(const p of perms(arr.filter((_,j)=>j!==i)))o.push([x,...p])});return o}
 function pathLen(seq,start,end){let t=0,prev=start;for(const p of seq){if(prev)t+=dist(prev,p);prev=p}if(end&&prev)t+=dist(prev,end);return t}
 function optimize(){
@@ -210,12 +237,13 @@ function optimize(){
   const unk=S.pax.map((p,i)=>i).filter(i=>S.pax[i].cl==null);
   const st=S.tipo==='SALIDA'?AIR:(S.inicioPt||null), end=S.tipo==='SALIDA'?null:AIR;
   let best=idx;S.alts=[];
-  if(idx.length<=8){const all=perms(idx).map(p=>({o:p,l:pathLen(p.map(i=>S.pax[i]),st,end)}));all.sort((a,b)=>a.l-b.l);best=all[0].o;
+  if(idx.length<=8){const all=perms(idx).map(p=>({o:p,l:cost(p.map(i=>S.pax[i]),st,end)}));all.sort((a,b)=>a.l-b.l);best=all[0].o;
     for(const a of all){if(S.alts.length>=3)break;if(!S.alts.some(x=>Math.abs(x.l-a.l)<0.5&&x.o.join()===a.o.slice().reverse().join()))S.alts.push(a.o.concat(unk))}}
   else{ // nearest neighbour + 2-opt
     let left=idx.slice(),cur=st||S.pax[left[0]];best=[];
+    if(S.tipo!=='SALIDA'){left.sort((a,b)=>dist(AIR,S.pax[b])-dist(AIR,S.pax[a]));cur=S.pax[left[0]]}
     while(left.length){left.sort((a,b)=>dist(cur,S.pax[a])-dist(cur,S.pax[b]));const n=left.shift();best.push(n);cur=S.pax[n]}
-    let imp=true;while(imp){imp=false;for(let i=0;i<best.length-1;i++)for(let j=i+1;j<best.length;j++){const c=best.slice(0,i).concat(best.slice(i,j+1).reverse(),best.slice(j+1));if(pathLen(c.map(k=>S.pax[k]),st,end)<pathLen(best.map(k=>S.pax[k]),st,end)-1e-9){best=c;imp=true}}}
+    let imp=true;while(imp){imp=false;for(let i=0;i<best.length-1;i++)for(let j=i+1;j<best.length;j++){const c=best.slice(0,i).concat(best.slice(i,j+1).reverse(),best.slice(j+1));if(cost(c.map(k=>S.pax[k]),st,end)<cost(best.map(k=>S.pax[k]),st,end)-1e-9){best=c;imp=true}}}
   }
   S.orden=best.concat(unk);
   if(!S.alts.length)S.alts=[S.orden.slice()];
@@ -373,7 +401,7 @@ function renderAlts(){
   const cur=S.orden, list=[];
   const same=(a,b)=>a.join()===b.join();
   if(!S.alts.some(a=>same(a,cur)))list.push({o:cur,t:'Tu orden actual'});
-  S.alts.forEach((o,j)=>list.push({o,t:j===0?'Opción 1 · la más corta':'Opción '+(j+1),j}));
+  S.alts.forEach((o,j)=>list.push({o,t:j===0?'Opción 1 · recomendada':'Opción '+(j+1),j}));
   const base=lenOf(S.alts[0]||cur);
   $('#alts').innerHTML=list.map(a=>{const l=lenOf(a.o),isCur=same(a.o,cur),diff=l-base;
     return `<li class="alt${(a.j!=null&&a.j===cmp&&cmp>0)||(isCur&&cmp===0)?' sel':''}"><h3>${esc(a.t)}${isCur?' (en uso)':''}<span>≈ ${l.toFixed(1)} km${diff>0.05?` · +${diff.toFixed(1)}`:''}</span></h3>
