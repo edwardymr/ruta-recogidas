@@ -132,3 +132,15 @@ test('pago por transferencia: el conductor avisa, el dueño ve la solicitud y ac
   assert.equal(l.totalCobrado, 5000);
   assert.equal((await m.call('GET', '/api/estado', null, tk)).json.estado.pagado, true);
 });
+
+test('si un modelo de Gemini está saturado, prueba el siguiente', async () => {
+  const { leerImagen } = await import('../lib/ia.mjs');
+  const vistos = [];
+  const fetchFn = async (url) => {
+    vistos.push(url.split('/models/')[1].split(':')[0]);
+    if (vistos.length === 1) return { ok: false, status: 503, json: async () => ({ error: { message: 'This model is currently experiencing high demand.' } }) };
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"ok":1}' }] } }] }) };
+  };
+  const t = await leerImagen({ env: { GEMINI_API_KEY: 'k', GEMINI_MODELS: 'a,b' }, image: 'x', mime: 'image/png', fetchFn });
+  assert.equal(t, '{"ok":1}'); assert.deepEqual(vistos, ['a', 'b']);
+});
