@@ -119,8 +119,8 @@
         <form id="rrForm" autocomplete="on">
           <label for="rrCel">Tu celular</label><input id="rrCel" inputmode="numeric" autocomplete="tel" placeholder="3001234567" required>
           <label for="rrPin">${crear ? 'Inventa una clave de 4 a 6 números' : 'Tu clave'}</label><input id="rrPin" type="password" inputmode="numeric" autocomplete="${crear ? 'new-password' : 'current-password'}" maxlength="6" required>
-          ${crear ? `<label for="rrNom">Tu nombre (así te verán los pasajeros)</label><input id="rrNom" autocomplete="name" placeholder="Ej: Edward Martínez" required>
-          <label for="rrPla">Placa del vehículo</label><input id="rrPla" autocapitalize="characters" placeholder="Ej: QZS835" required>` : ''}
+          ${crear ? `<label for="rrNom">Tu nombre (así te verán los pasajeros)</label><input id="rrNom" autocomplete="name" required>
+          <label for="rrPla">Placa del vehículo</label><input id="rrPla" autocapitalize="characters" required>` : ''}
           <button class="go" type="submit">${crear ? 'Crear cuenta y empezar gratis' : 'Entrar'}</button>
           <div class="err" id="rrErr">${esc(aviso)}</div>
           ${crear ? '' : '<p class="rrMetodos">¿Olvidaste la clave? Escríbele al administrador de la app para que te asigne una nueva.</p>'}
