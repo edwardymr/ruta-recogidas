@@ -114,7 +114,7 @@
       g.querySelector('.in').innerHTML = `
         <h2>Ruta de recogidas</h2>
         <p class="lead">Sube la foto de la tabla y la app te arma la ruta, el orden de paradas, Waze y los avisos de WhatsApp.</p>
-        <div class="gift"><span style="font-size:30px">🎁</span><span><b>24 horas gratis</b><br>Crea tu cuenta y úsala completa. Después, ${fmt(3000)} por 12 horas o ${fmt(5000)} por 24 horas.</span></div>
+        <div class="gift"><span style="font-size:30px;flex:none">🎁</span><span><b>24 horas gratis</b><br>Crea tu cuenta y úsala completa. Después, ${fmt(3000)} por 12 horas o ${fmt(5000)} por 24 horas.</span></div>
         <div class="tabs" role="group"><button data-m="crear" aria-pressed="${crear}">Crear cuenta</button><button data-m="entrar" aria-pressed="${!crear}">Ya tengo cuenta</button></div>
         <form id="rrForm" autocomplete="on">
           <label for="rrCel">Tu celular</label><input id="rrCel" inputmode="numeric" autocomplete="tel" placeholder="3001234567" required>
@@ -137,7 +137,11 @@
           aviso = j.aviso || '';
           if (guardar(j)) return location.reload();
           pintar();
-        } catch (x) { err.textContent = x.message; }
+        } catch (x) {
+          // Si ya tiene cuenta, se le pasa a "Entrar" con su celular escrito.
+          if (crear && /ya tiene cuenta/.test(x.message)) { const c = g.querySelector('#rrCel').value; modo = 'entrar'; aviso = 'Ese celular ya tiene cuenta. Escribe tu clave para entrar.'; pintar(); g.querySelector('#rrCel').value = c; g.querySelector('#rrPin').focus(); return; }
+          err.textContent = x.message;
+        }
         btn.disabled = false;
       };
       return;

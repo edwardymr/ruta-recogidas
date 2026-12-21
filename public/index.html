@@ -16,6 +16,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f6f6f3,#111315);--card:light-dark(#fff,#1b1e21);--ink:light-dark(#15181b,#eef0f2);--mute:light-dark(#5d646b,#9aa3ab);--line:light-dark(#e2e3df,#2b2f33);--road:#ffc21a;--waze:#1fb9ec;--wa:#1faa59;--warn:light-dark(#b3261e,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
 h1,h2,.num{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700}
 .wrap{max-width:720px;margin:0 auto;padding:20px 16px 60px}
@@ -40,6 +41,9 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
 .sub{color:var(--mute);margin:4px 0 0}
 .drop{display:grid;gap:12px;background:var(--card);border:2px dashed var(--line);border-radius:16px;padding:16px}
 .drop.has{border-style:solid}
+.paso{display:flex;gap:10px;align-items:center;margin:0;font-weight:600;font-size:17px}
+.paso span{flex:none;width:30px;height:30px;border-radius:50%;background:var(--road);color:#15181b;display:grid;place-items:center;font-weight:700}
+.drop label.pick.big{justify-content:center;min-height:64px;border-radius:14px;background:var(--road);color:#15181b;font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-size:24px;font-weight:700;box-shadow:0 3px 0 rgba(0,0,0,.15)}
 .drop label.pick{display:flex;align-items:center;gap:14px;cursor:pointer}
 .drop img{width:100%;max-height:150px;object-fit:contain;border-radius:8px;background:var(--bg)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
@@ -51,15 +55,14 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
   <div><h1>Ruta de recogidas</h1><p class="sub">Sube la foto de la tabla y la app arma la ruta.</p></div>
 </header>
 <section class="drop" id="drop">
-  <label class="pick" for="file">
-    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="3" y="8" width="38" height="28" rx="5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M3 15h38M3 22h38M3 29h38M17 8v28M30 8v28" stroke="currentColor" stroke-width="1.5" opacity=".5"/></svg>
-    <span><b>Elegir foto de la tabla</b><br><span class="sub" style="margin:0">Captura de WhatsApp, JPG o PNG. También puedes pegarla (Ctrl+V o mantener presionado y Pegar).</span></span>
-  </label>
+  <p class="paso"><span>1</span>Elige la foto de la tabla que te manda la empresa</p>
+  <label class="pick big" for="file">📷 Elegir foto de la tabla</label>
+  <p class="sub" style="margin:0;font-size:14px">La app la lee sola y te arma la ruta. También puedes pegarla abajo.</p>
   <input type="file" id="file" accept="image/*" hidden>
-  <div id="pasteBox" contenteditable="true" aria-label="Pegar imagen aquí" style="min-height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--mute);font-size:15px">Toca aquí y pega la imagen</div>
+  <div id="pasteBox" contenteditable="true" aria-label="Pegar imagen aquí" style="min-height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--mute);font-size:15px">O toca aquí y pega la imagen</div>
   <img id="prev" alt="Vista previa de la tabla" hidden>
   <div class="row">
-    <button class="primary" id="read" disabled>Leer tabla y armar ruta</button>
+    <button class="primary" id="read" disabled hidden>Volver a leer la tabla</button>
     <button id="add">Agregar pasajero a mano</button>
   </div>
   <div class="status" id="status" role="status"></div>
@@ -77,6 +80,8 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
 .coord{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 4px}
 .coord .btn.sent{background:var(--card);color:var(--ink);border-color:var(--wa)}
 .coord p{grid-column:1/-1;margin:0;font-size:13px;color:var(--mute)}
+.mas{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.mas summary{cursor:pointer;min-height:36px;color:var(--mute);font-size:15px}
 .nuevo{float:right;margin:0 0 8px 12px}
 .nuevo.armed{background:var(--warn);border-color:var(--warn);color:#fff}
 </style>
@@ -88,6 +93,8 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
   </div>
   <div class="meta" id="meta"></div>
   <div class="coord" id="coord"></div>
+<details class="mas" id="mas"><summary>Más opciones: agregar pasajero, punto de partida y mapa</summary>
+  <button id="add2" style="margin-top:8px">+ Agregar pasajero a mano</button>
   <div class="start">
     <input id="inicio" placeholder="¿Desde dónde sales? Ej: Calle 80 # 100-20 (opcional)" aria-label="Punto de partida">
     <button id="calc">Ordenar</button>
@@ -115,6 +122,7 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
     <p class="hint">Para ver las calles reales, la distancia y el tiempo con tráfico, abre cada opción en Google Maps y compara los minutos. Así confirmas cuál orden es mejor antes de salir.</p>
     <ol class="alts" id="alts"></ol>
   </div>
+</details>
 
 <style>
 .stops{list-style:none;margin:18px 0 0;padding:0;position:relative}
@@ -131,6 +139,7 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
 .small{font-size:14px;color:var(--mute)}
 .flag{font-size:14px;color:var(--warn);margin:6px 0 0}
 .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.acts .ancho{grid-column:1/-1;min-height:52px;font-size:18px;font-weight:700}
 .waze{background:var(--waze);border-color:var(--waze);color:#06212c}
 .wa{background:var(--wa);border-color:var(--wa);color:#fff}
 .mini{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -313,7 +322,7 @@ async function shrink(file){
 const b64=blob=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=ko;r.readAsDataURL(blob)});
 async function readTable(){
   const st=$('#status');st.className='status';
-  $('#read').disabled=true;st.textContent='Leyendo la tabla… (puede tardar unos 20 segundos)';
+  $('#read').disabled=true;st.textContent='⏳ Leyendo la tabla… espera unos segundos';
   try{
     const blob=await shrink(img);
     const res=await fetch('/api/leer',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+RRcuenta.token()},body:JSON.stringify({image:await b64(blob),mime:blob.type||'image/jpeg'})});
@@ -326,7 +335,7 @@ async function readTable(){
     S={tipo:/SAL/i.test(j.tipo)?'SALIDA':'ENTRADA',hora:j.hora||'',pax:j.pasajeros.map(enrich),orden:[],done:{},inicio:S?.inicio||'',inicioPt:S?.inicioPt||null};
     optimize();save('rr_trip',S);render();
     st.textContent=`Listo: ${S.pax.length} pasajeros. Revisa las alertas y confirma cada dirección con “Ver en mapa”.`;
-  }catch(e){st.className='status err';st.textContent='No pude leer la tabla: '+(e.message||e)+'. Intenta con una foto más nítida o agrega a mano.'}
+  }catch(e){st.className='status err';st.textContent='No pude leer la tabla: '+(e.message||e)+'. Toca “Volver a leer la tabla”, elige una foto más nítida o agrega a mano.';$('#read').hidden=false}
   $('#read').disabled=false;
 }
 
@@ -347,13 +356,11 @@ function stopHTML(p,i,n){
     <div class="small tel">Tel. ${esc(p.telefono||'—')}</div>
     ${p.flags&&p.flags.length?p.flags.map(f=>`<p class="flag">⚠ ${esc(f)}</p>`).join(''):''}
     <div class="acts">
-      ${salida?'':`<a class="btn waze" href="${esc(wazeQ(p.nav||p.direccion))}" target="_blank" rel="noopener">Ir con Waze</a>`}
-      <a class="btn" href="${esc(gmap(p.nav||p.direccion))}" target="_blank" rel="noopener">${salida?'Ver dirección':'Ver en mapa'}</a>
+      <a class="btn waze ancho" href="${esc(wazeQ(p.nav||p.direccion))}" target="_blank" rel="noopener">${salida?'Llevar con Waze':'Ir con Waze'}</a>
       ${tel?`<a class="btn wa" data-w="${salida?'t3':'t1'}" data-i="${i}" href="#" target="_blank" rel="noopener">Voy a ${esc(cfg.min)} min</a>
       <a class="btn wa" data-w="${salida?'t4':'t2'}" data-i="${i}" href="#" target="_blank" rel="noopener">Ya llegué</a>`:''}
-      ${salida?`<a class="btn waze" href="${esc(wazeQ(p.nav||p.direccion))}" target="_blank" rel="noopener">Llevar con Waze</a>`:''}
     </div>
-    <div class="mini"><button data-a="done" data-i="${i}">${done?'Deshacer':salida?'Entregado ✓':'Recogido ✓'}</button><button data-a="up" data-i="${i}" aria-label="Subir parada">↑</button><button data-a="down" data-i="${i}" aria-label="Bajar parada">↓</button><button data-a="edit" data-i="${i}">Editar</button></div>
+    <div class="mini"><a class="btn" href="${esc(gmap(p.nav||p.direccion))}" target="_blank" rel="noopener">Mapa</a><button data-a="done" data-i="${i}">${done?'Deshacer':salida?'Entregado ✓':'Recogido ✓'}</button><button data-a="up" data-i="${i}" aria-label="Subir parada">↑</button><button data-a="down" data-i="${i}" aria-label="Bajar parada">↓</button><button data-a="edit" data-i="${i}">Editar</button></div>
   </div></li>`;
 }
 /* salida: send both notices to everyone in order, one tap per passenger */
@@ -375,8 +382,8 @@ function airHTML(n,first){
   ${s?bulkHTML():''}</div></li>`;
 }
 function render(){
-  if(!S){$('#trip').classList.remove('on');return}
-  $('#trip').classList.add('on');
+  if(!S){$('#trip').classList.remove('on');$('#drop').hidden=false;return}
+  $('#trip').classList.add('on');$('#drop').hidden=true;
   const s=S.tipo==='SALIDA';
   $('#tipo').textContent=S.tipo;$('#titulo').textContent=s?'Aeropuerto → Casas':'Casas → Aeropuerto';
   const k=km();$('#meta').textContent=`${S.pax.length} pasajeros${S.hora?' · hora '+S.hora:''}${cfg.placa?' · placa '+cfg.placa:''} · recorrido estimado ≈ ${k.toFixed(1)} km`;
@@ -465,13 +472,13 @@ $('#alts').addEventListener('click',e=>{const c=e.target.closest('[data-c]'),u=e
 function fillCfg(){$('#cNombre').value=cfg.nombre;$('#cPlaca').value=cfg.placa||'';$('#cMin').value=cfg.min;for(const t of['t1','t2','t3','t4','k1','k2'])$('#'+t).value=cfg[t];$('#kNombre').value=cfg.kNombre||'';$('#kTel').value=cfg.kTel||''}
 
 /* ---- events ---- */
-function setImg(f){if(!f)return;img=f;try{URL.revokeObjectURL($('#prev').src)}catch(e){}$('#prev').src=URL.createObjectURL(f);$('#prev').hidden=false;$('#drop').classList.add('has');$('#read').disabled=false;$('#status').className='status';$('#status').textContent='Foto lista. Toca “Leer tabla y armar ruta”.'}
+function setImg(f){if(!f)return;img=f;try{URL.revokeObjectURL($('#prev').src)}catch(e){}$('#prev').src=URL.createObjectURL(f);$('#prev').hidden=false;$('#drop').classList.add('has');$('#read').disabled=false;$('#status').className='status';$('#status').textContent='Foto lista. Toca “Leer tabla y armar ruta”.';readTable()}
 $('#file').addEventListener('change',e=>setImg(e.target.files[0]));
 document.addEventListener('paste',e=>{const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(it){e.preventDefault();setImg(it.getAsFile());$('#pasteBox').textContent='Imagen pegada ✓'}else if(e.target.id==='pasteBox'){e.preventDefault();$('#status').className='status err';$('#status').textContent='Lo que pegaste no es una imagen. Copia la imagen de la tabla e inténtalo otra vez.'}});
-$('#pasteBox').addEventListener('input',()=>{$('#pasteBox').textContent='Toca aquí y pega la imagen'});
+$('#pasteBox').addEventListener('input',()=>{$('#pasteBox').textContent='O toca aquí y pega la imagen'});
 function newTrip(){S=null;editing=-1;cmp=0;img=null;save('rr_trip',null);
   $('#file').value='';$('#prev').hidden=true;$('#prev').removeAttribute('src');$('#drop').classList.remove('has');$('#read').disabled=true;
-  $('#pasteBox').textContent='Toca aquí y pega la imagen';$('#mapa').hidden=true;$('#verMapa').setAttribute('aria-expanded','false');$('#verMapa').textContent='Ver ruta completa y comparar órdenes';
+  $('#pasteBox').textContent='O toca aquí y pega la imagen';$('#mapa').hidden=true;$('#verMapa').setAttribute('aria-expanded','false');$('#verMapa').textContent='Ver ruta completa y comparar órdenes';
   render();$('#status').className='status';$('#status').textContent='Listo para un nuevo recorrido: elige o pega la foto de la nueva tabla.';
   window.scrollTo({top:0,behavior:'smooth'})}
 let armT=0;
@@ -479,6 +486,7 @@ $('#nuevo').addEventListener('click',()=>{const b=$('#nuevo');
   if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='¿Borrar esta ruta? Toca otra vez';clearTimeout(armT);armT=setTimeout(()=>{b.classList.remove('armed');b.textContent='Nuevo recorrido'},4000);return}
   clearTimeout(armT);b.classList.remove('armed');b.textContent='Nuevo recorrido';newTrip();$('#file').click()});
 $('#read').addEventListener('click',readTable);
+$('#add2').addEventListener('click',()=>$('#add').click());
 $('#add').addEventListener('click',()=>{if(!S)S={tipo:'ENTRADA',hora:'',pax:[],orden:[],done:{},inicio:''};S.pax.push({nombre:'',telefono:'',direccion:'',flags:[]});S.orden.push(S.pax.length-1);S.alts=[S.orden.slice()];editing=S.pax.length-1;render()});
 $('#calc').addEventListener('click',()=>{if(!S)return;S.inicio=$('#inicio').value.trim();const g=parseAddr(S.inicio);S.inicioPt=g?{cl:g.cl,cr:g.cr}:null;
   $('#status').className=S.inicio&&!g?'status err':'status';$('#status').textContent=S.inicio&&!g?'No entendí el punto de partida; ordené sin él. Usa formato “Calle 80 # 100-20”.':'Ruta reordenada.';optimize();save('rr_trip',S);render()});
