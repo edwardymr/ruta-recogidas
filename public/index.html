@@ -41,6 +41,7 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
 .sub{color:var(--mute);margin:4px 0 0}
 .drop{display:grid;gap:12px;background:var(--card);border:2px dashed var(--line);border-radius:16px;padding:16px}
 .drop.has{border-style:solid}
+.pegar{min-height:56px;font-size:19px;font-weight:700;border:2px solid var(--ink);border-radius:14px}
 .paso{display:flex;gap:10px;align-items:center;margin:0;font-weight:600;font-size:17px}
 .paso span{flex:none;width:30px;height:30px;border-radius:50%;background:var(--road);color:#15181b;display:grid;place-items:center;font-weight:700}
 .drop label.pick.big{justify-content:center;min-height:64px;border-radius:14px;background:var(--road);color:#15181b;font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-size:24px;font-weight:700;box-shadow:0 3px 0 rgba(0,0,0,.15)}
@@ -57,7 +58,8 @@ h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0}
 <section class="drop" id="drop">
   <p class="paso"><span>1</span>Elige la foto de la tabla que te manda la empresa</p>
   <label class="pick big" for="file">📷 Elegir foto de la tabla</label>
-  <p class="sub" style="margin:0;font-size:14px">La app la lee sola y te arma la ruta. También puedes pegarla abajo.</p>
+  <button class="pegar" id="pegar" type="button">📋 Pegar foto copiada</button>
+  <p class="sub" style="margin:0;font-size:14px">La app la lee sola y te arma la ruta.</p>
   <input type="file" id="file" accept="image/*" hidden>
   <div id="pasteBox" contenteditable="true" aria-label="Pegar imagen aquí" style="min-height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--mute);font-size:15px">O toca aquí y pega la imagen</div>
   <img id="prev" alt="Vista previa de la tabla" hidden>
@@ -487,6 +489,16 @@ $('#nuevo').addEventListener('click',()=>{const b=$('#nuevo');
   clearTimeout(armT);b.classList.remove('armed');b.textContent='Nuevo recorrido';newTrip();$('#file').click()});
 $('#read').addEventListener('click',readTable);
 $('#add2').addEventListener('click',()=>$('#add').click());
+// Botón "Pegar": lee la imagen copiada. Si el celular no lo permite, deja listo el recuadro para pegar a mano.
+$('#pegar').addEventListener('click',async()=>{
+  try{
+    const items=await navigator.clipboard.read();
+    for(const it of items){const t=it.types.find(x=>x.startsWith('image/'));if(t){setImg(new File([await it.getType(t)],'tabla',{type:t}));$('#pasteBox').textContent='Imagen pegada ✓';return}}
+    $('#status').className='status err';$('#status').textContent='No hay ninguna foto copiada. En WhatsApp mantén presionada la foto, toca Copiar y vuelve aquí.';
+  }catch(e){
+    const b=$('#pasteBox');b.focus();$('#status').className='status';$('#status').textContent='Mantén presionado el recuadro de abajo y toca Pegar.';
+  }
+});
 $('#add').addEventListener('click',()=>{if(!S)S={tipo:'ENTRADA',hora:'',pax:[],orden:[],done:{},inicio:''};S.pax.push({nombre:'',telefono:'',direccion:'',flags:[]});S.orden.push(S.pax.length-1);S.alts=[S.orden.slice()];editing=S.pax.length-1;render()});
 $('#calc').addEventListener('click',()=>{if(!S)return;S.inicio=$('#inicio').value.trim();const g=parseAddr(S.inicio);S.inicioPt=g?{cl:g.cl,cr:g.cr}:null;
   $('#status').className=S.inicio&&!g?'status err':'status';$('#status').textContent=S.inicio&&!g?'No entendí el punto de partida; ordené sin él. Usa formato “Calle 80 # 100-20”.':'Ruta reordenada.';optimize();save('rr_trip',S);render()});
