@@ -11,7 +11,8 @@ export default async (req) => {
     del: k => blobs.delete(k),
     list: async prefix => (await blobs.list({ prefix })).blobs.map(b => b.key),
   };
-  const env = new Proxy({}, { get: (_, k) => Netlify.env.get(String(k)) });
+  // Objeto normal (no Proxy) para que se pueda copiar sin perder las claves.
+  const env = Netlify.env.toObject();
   const api = crearApi({ store, env });
   const url = new URL(req.url);
   let body = {};

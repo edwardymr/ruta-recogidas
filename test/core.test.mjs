@@ -144,3 +144,12 @@ test('si un modelo de Gemini está saturado, prueba el siguiente', async () => {
   const t = await leerImagen({ env: { GEMINI_API_KEY: 'k', GEMINI_MODELS: 'a,b' }, image: 'x', mime: 'image/png', fetchFn });
   assert.equal(t, '{"ok":1}'); assert.deepEqual(vistos, ['a', 'b']);
 });
+
+test('la clave de Gemini llega en el encabezado aunque env sea un Proxy', async () => {
+  const { leerImagen } = await import('../lib/ia.mjs');
+  let clave;
+  const fetchFn = async (url, o) => { clave = o.headers['x-goog-api-key']; return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }) }; };
+  const env = new Proxy({}, { get: (_, k) => ({ GEMINI_API_KEY: ' AIzaXYZ ' })[k] });
+  await leerImagen({ env, image: 'x', mime: 'image/png', fetchFn });
+  assert.equal(clave, 'AIzaXYZ');
+});
