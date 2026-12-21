@@ -33,13 +33,16 @@ test('registro da 24 h gratis y deja leer; al vencer bloquea', async () => {
   assert.equal((await m.call('GET', '/api/estado', null, tk)).json.estado.activo, false);
 });
 
-test('la prueba es una sola por placa', async () => {
+test('varios conductores con la misma placa tienen cada uno su prueba; el mismo aparato no repite', async () => {
   const m = montar();
-  await m.call('POST', '/api/registro', reg);
-  const r2 = await m.call('POST', '/api/registro', { ...reg, cel: '3109998888' });
-  assert.equal(r2.status, 200);
-  assert.equal(r2.json.estado.activo, false);
-  assert.match(r2.json.aviso, /ya usó/);
+  const d = 'a'.repeat(24);
+  const r1 = await m.call('POST', '/api/registro', { ...reg, dispositivo: d });
+  assert.equal(r1.json.estado.activo, true);
+  const r2 = await m.call('POST', '/api/registro', { ...reg, cel: '3109998888', dispositivo: 'b'.repeat(24) });
+  assert.equal(r2.json.estado.activo, true);
+  const r3 = await m.call('POST', '/api/registro', { ...reg, cel: '3157776666', dispositivo: d });
+  assert.equal(r3.json.estado.activo, false);
+  assert.match(r3.json.aviso, /ya usó/);
   assert.equal((await m.call('POST', '/api/registro', reg)).status, 409);
 });
 

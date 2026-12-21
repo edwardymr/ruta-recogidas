@@ -5,7 +5,7 @@ App para conductores en Bogotá: subes la foto de la tabla de recogidas, la IA l
 ## Cómo se cobra
 
 - Cada conductor crea su cuenta con **celular, clave de 4 a 6 números, nombre y placa**. Recibe un **código** (ej. `R48213`).
-- Las **primeras 24 horas son gratis**. La prueba es una sola por placa: si alguien crea otra cuenta con la misma placa, nace sin horas.
+- Las **primeras 24 horas son gratis** para cada conductor (cada celular). Una placa puede tener varios conductores. En un mismo teléfono la prueba se da una sola vez, aunque se creen otras cuentas.
 - Después compra un pase: **12 horas por $3.000** o **24 horas por $5.000**. Si aún le queda tiempo, el pase se suma al final.
 - El conductor transfiere a tu Nequi, Daviplata, Bancolombia o QR y toca **"Enviar comprobante por WhatsApp"**. Te llega un mensaje con su código, celular y placa, y él adjunta el pantallazo.
 - Tú entras a **`/admin.html`**. Arriba aparece **"Por activar"** con ese conductor. Revisas que te llegó la plata y tocas **"Activar 24 horas"**. La app del conductor se desbloquea sola en menos de un minuto.

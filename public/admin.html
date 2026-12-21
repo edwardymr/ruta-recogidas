@@ -98,7 +98,7 @@ function pintar(){
   $('#lista').innerHTML=cs.filter(c=>!q||(c.nombre+c.cel+c.placa+c.codigo).toLowerCase().replace(/\s/g,'').includes(q)).map(c=>`
     <div class="c" data-cel="${esc(c.cel)}">
       <h3>${esc(c.nombre)} <span class="tag">${esc(c.codigo)}</span> <span class="tag ${c.activo?'on':'off'}">${c.activo?(c.enPrueba?'Prueba':'Activo')+' · '+dur(c.restanteMs):'Vencido'}</span></h3>
-      <div class="mute">${esc(c.placa)} · <a href="https://wa.me/57${esc(c.cel)}" target="_blank" rel="noopener">${esc(c.cel)}</a> · desde ${fecha(c.creado)}${c.prueba?'':' · sin prueba (placa repetida)'}</div>
+      <div class="mute">${esc(c.placa)} · <a href="https://wa.me/57${esc(c.cel)}" target="_blank" rel="noopener">${esc(c.cel)}</a> · desde ${fecha(c.creado)}${c.prueba?'':' · sin prueba (ya la usó en ese celular)'}</div>
       ${c.pagos.length?`<details><summary>${c.pagos.length} pago(s) · ${fmt(c.pagos.filter(p=>p.estado==='APPROVED').reduce((s,p)=>s+p.monto,0))}</summary><table>${c.pagos.slice().reverse().map(p=>`<tr><td>${fecha(p.fecha)}</td><td>${esc(p.plan)}</td><td>${p.monto?fmt(p.monto):'cortesía'}</td><td>${esc(p.metodo||p.nota||'')}</td></tr>`).join('')}</table></details>`:''}
       <div class="row">
         <button data-plan="h12">Pagó 12 h · $3.000</button>

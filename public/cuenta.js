@@ -132,7 +132,12 @@
         const btn = g.querySelector('.go'); btn.disabled = true;
         try {
           const body = { cel: g.querySelector('#rrCel').value, pin: g.querySelector('#rrPin').value };
-          if (crear) { body.nombre = g.querySelector('#rrNom').value; body.placa = g.querySelector('#rrPla').value; }
+          if (crear) {
+            body.nombre = g.querySelector('#rrNom').value; body.placa = g.querySelector('#rrPla').value;
+            let d = localStorage.getItem('rr_disp');
+            if (!d) { d = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('rr_disp', d); }
+            body.dispositivo = d;
+          }
           const j = await api(crear ? '/api/registro' : '/api/entrar', body);
           aviso = j.aviso || '';
           if (guardar(j)) return location.reload();
