@@ -334,7 +334,7 @@ async function readTable(){
     if(!Array.isArray(j.pasajeros)||!j.pasajeros.length)throw new Error('No encontré pasajeros en la imagen.');
     S={tipo:/SAL/i.test(j.tipo)?'SALIDA':'ENTRADA',hora:j.hora||'',pax:j.pasajeros.map(enrich),orden:[],done:{},inicio:S?.inicio||'',inicioPt:S?.inicioPt||null};
     optimize();save('rr_trip',S);render();
-    st.textContent=`Listo: ${S.pax.length} pasajeros. Revisa las alertas y confirma cada dirección con “Ver en mapa”.`;
+    st.textContent=`Listo: ${S.pax.length} pasajeros. Revisa las alertas ⚠ y sigue las paradas en orden.`;
   }catch(e){st.className='status err';st.textContent='No pude leer la tabla: '+(e.message||e)+'. Toca “Volver a leer la tabla”, elige una foto más nítida o agrega a mano.';$('#read').hidden=false}
   $('#read').disabled=false;
 }
