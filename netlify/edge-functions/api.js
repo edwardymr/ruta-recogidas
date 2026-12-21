@@ -16,8 +16,28 @@ export default async (req) => {
   const url = new URL(req.url);
   let body = {};
   if (req.method === 'POST') body = await req.json().catch(() => ({}));
-  const { status, json } = await api({ method: req.method, path: url.pathname, headers: Object.fromEntries(req.headers), body });
-  return new Response(JSON.stringify(json), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+  const pedido = { method: req.method, path: url.pathname, headers: Object.fromEntries(req.headers), body };
+  if (url.pathname === '/api/leer') {
+    // La IA puede tardar más de 40 s y Netlify corta si la respuesta no ha empezado.
+    // Se empieza a responder de una (espacios cada 5 s) y al final va el JSON con su "status".
+    const enc = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(ctrl) {
+        ctrl.enqueue(enc.encode(' '));
+        const latido = setInterval(() => ctrl.enqueue(enc.encode(' ')), 5000);
+        try {
+          const { status, json } = await api(pedido);
+          ctrl.enqueue(enc.encode(JSON.stringify({ ...json, status })));
+        } catch (e) {
+          ctrl.enqueue(enc.encode(JSON.stringify({ error: e.message || 'Error del servidor', status: 502 })));
+        } finally { clearInterval(latido); ctrl.close(); }
+      },
+    });
+    return new Response(stream, { status: 200, headers });
+  }
+  const { status, json } = await api(pedido);
+  return new Response(JSON.stringify(json), { status, headers });
 };
 
 export const config = { path: '/api/*' };

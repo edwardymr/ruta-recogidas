@@ -318,8 +318,9 @@ async function readTable(){
     const blob=await shrink(img);
     const res=await fetch('/api/leer',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+RRcuenta.token()},body:JSON.stringify({image:await b64(blob),mime:blob.type||'image/jpeg'})});
     const out=await res.json().catch(()=>({}));
-    if(res.status===401||res.status===402)RRcuenta.alFallar(res.status,out.error);
-    if(!res.ok)throw new Error(out.error||('error '+res.status));
+    const code=out.status||res.status;
+    if(code===401||code===402)RRcuenta.alFallar(code,out.error);
+    if(!res.ok||out.error)throw new Error(out.error||('error '+code));
     const t=out.text||'';const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
     if(!Array.isArray(j.pasajeros)||!j.pasajeros.length)throw new Error('No encontré pasajeros en la imagen.');
     S={tipo:/SAL/i.test(j.tipo)?'SALIDA':'ENTRADA',hora:j.hora||'',pax:j.pasajeros.map(enrich),orden:[],done:{},inicio:S?.inicio||'',inicioPt:S?.inicioPt||null};
