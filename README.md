@@ -1,63 +1,42 @@
 # Ruta de recogidas
 
-App para conductores en Bogotá: subes la foto de la tabla de recogidas, la IA la lee, la app detecta ENTRADA o SALIDA, ordena la ruta con la malla de calles y carreras (rodeando el aeropuerto) y te da botones de Waze, Google Maps y WhatsApp por pasajero.
+App para conductores en Bogotá: subes la foto de la tabla de recogidas, la IA la lee, la app detecta ENTRADA o SALIDA, ordena la ruta (rodeando el aeropuerto) y te da botones de Waze, Google Maps y WhatsApp por pasajero.
+
+## Cómo se cobra
+
+- Cada conductor crea su cuenta con **celular, clave de 4 a 6 números, nombre y placa**. Recibe un **código** (ej. `R48213`).
+- Las **primeras 24 horas son gratis**. La prueba es una sola por placa: si alguien crea otra cuenta con la misma placa, nace sin horas.
+- Después compra un pase: **12 horas por $3.000** o **24 horas por $5.000**. Si aún le queda tiempo, el pase se suma al final.
+- El conductor transfiere a tu Nequi, Daviplata, Bancolombia o QR y toca **"Enviar comprobante por WhatsApp"**. Te llega un mensaje con su código, celular y placa, y él adjunta el pantallazo.
+- Tú entras a **`/admin.html`**. Arriba aparece **"Por activar"** con ese conductor. Revisas que te llegó la plata y tocas **"Activar 24 horas"**. La app del conductor se desbloquea sola en menos de un minuto.
+- Una cuenta solo puede estar abierta en un celular a la vez: si entra en otro, el primero se cierra. Así no se presta.
+- Cuando el tiempo se acaba, la app se bloquea y el servidor deja de leer tablas para esa cuenta.
+
+Los precios se cambian en `lib/core.mjs`, en `PLANES`.
 
 ## Archivos
 
-- `public/index.html`: la app (todo en un archivo).
-- `server.js`: servidor sin dependencias. Sirve la app y lee la foto con IA, sin mostrar tu clave.
-- `package.json`: para que Render sepa cómo arrancarla.
+- `public/index.html`: la app. `public/cuenta.js`: cuenta, tiempo y pago.
+- `public/admin.html`: tu panel de control.
+- `lib/core.mjs`: cuentas, pases y pagos. `lib/ia.mjs`: lectura de la foto con IA.
+- `netlify/edge-functions/api.js`: el servidor en Netlify (`/api/*`). Guarda los datos en Netlify Blobs, que viene incluido.
+- `server.js`: para probar en tu computador (`npm install` y luego `npm start`).
 
-## 1. Sacar una clave de IA (elige una)
+## Publicar en Netlify (gratis)
 
-**Opción gratis: Google Gemini**
-1. Entra a https://aistudio.google.com con tu cuenta de Google.
-2. Toca "Get API key", luego "Create API key", y cópiala.
-3. Ojo: en el plan gratis Google puede usar lo que envías para mejorar sus productos. Las tablas traen nombres y teléfonos de pasajeros. Si eso te preocupa, activa la facturación (cobra centavos) o usa la opción de Claude.
+1. Sube esta carpeta a un repositorio de GitHub.
+2. En Netlify: **Add new site → Import an existing project →** elige el repositorio. No hay que cambiar nada de la configuración de compilación.
+3. En **Site configuration → Environment variables** agrega:
+   - `SESSION_SECRET`: una frase larga inventada (ej. 40 letras y números al azar). No la compartas.
+   - `ADMIN_KEY`: la clave para entrar a tu panel.
+   - `GEMINI_API_KEY` (o `ANTHROPIC_API_KEY`): la clave de la IA que lee las fotos.
+4. Vuelve a publicar (**Deploys → Trigger deploy**).
+5. Entra a `https://TU-SITIO.netlify.app/admin.html`, escribe tu `ADMIN_KEY` y llena **"Mis datos de pago"**: tu WhatsApp, Nequi, Daviplata, Bancolombia y la imagen del QR.
 
-**Opción de pago muy barato: Claude (Anthropic)**
-1. Entra a https://console.anthropic.com, carga saldo (mínimo 5 USD) y crea una API key.
-2. Cada foto cuesta una fracción de centavo de dólar con el modelo por defecto.
+## Pago automático con Wompi (opcional, apagado)
 
-## 2. Subir a GitHub
+El código también sabe cobrar con Wompi (tarjeta y PSE) y desbloquear solo. Queda apagado mientras no pongas estas variables: `WOMPI_PUBLIC_KEY`, `WOMPI_INTEGRITY_SECRET`, `WOMPI_EVENTS_SECRET`, y la URL de eventos `https://TU-SITIO.netlify.app/api/wompi-eventos` en Wompi. Wompi cobra 2,65 % + $700 + IVA por pago.
 
-1. Crea un repositorio nuevo, por ejemplo `ruta-recogidas`.
-2. Sube los archivos tal cual: `server.js`, `package.json`, `README.md`, `.gitignore` y la carpeta `public`.
-   - Desde la web: "Add file", luego "Upload files", y arrastras todo.
-   - O desde la terminal: `git init && git add . && git commit -m "Ruta de recogidas" && git push`
-3. **Nunca pongas la clave de IA en el código.** Va solo en Render.
+## Pruebas
 
-## 3. Publicar en Render (gratis)
-
-1. En https://render.com toca "New", luego "Web Service", y conecta tu repositorio.
-2. Configuración:
-   - Runtime: **Node**
-   - Build Command: `npm install`
-   - Start Command: `npm start`
-   - Instance type: **Free**
-3. En **Environment** agrega las variables:
-   - `GEMINI_API_KEY` = tu clave de Gemini **o** `ANTHROPIC_API_KEY` = tu clave de Claude
-   - `APP_PIN` = una clave que tú inventes (recomendado: así nadie más gasta tu cupo con tu link)
-   - Opcional: `GEMINI_MODEL` (por defecto `gemini-flash-latest`) o `ANTHROPIC_MODEL` (por defecto `claude-haiku-5-5`)
-4. Toca "Deploy". Te queda un link tipo `https://ruta-recogidas.onrender.com`.
-5. En la app, abre "Datos del conductor y mensajes" y escribe la misma clave del `APP_PIN`.
-
-En el plan gratis de Render el servidor se "duerme" tras un rato sin uso. La primera vez que abres la app puede tardar cerca de un minuto en despertar. Ábrela unos minutos antes de salir.
-
-## 4. Ponerla en tu página personal
-
-- Desde tu página, pon un enlace o botón al link de Render.
-- Si tu página tiene dominio propio, en Render ve a "Settings" y luego "Custom Domains", y agrega por ejemplo `ruta.tudominio.com`.
-- En el celular, abre el link y elige "Agregar a pantalla de inicio" para usarla como una app.
-
-## Probar en tu computador
-
-```
-GEMINI_API_KEY=tu_clave node server.js
-```
-
-Abre http://localhost:3000
-
-## Si la IA no está disponible
-
-Puedes agregar pasajeros a mano con "Agregar pasajero a mano". El orden de la ruta, Waze, Google Maps y WhatsApp funcionan sin IA.
+`npm test` prueba las cuentas, la prueba gratis, el bloqueo, la activación manual y los pagos.

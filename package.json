@@ -1,9 +1,11 @@
 {
   "name": "ruta-de-recogidas",
-  "version": "1.0.0",
-  "description": "Ruta de recogidas casa-aeropuerto en Bogotá: lee la tabla, ordena la ruta, Waze y WhatsApp.",
-  "main": "server.js",
-  "scripts": { "start": "node server.js" },
+  "version": "2.0.0",
+  "description": "Ruta de recogidas casa-aeropuerto en Bogotá, con cuentas de conductor, 24 h gratis y pases pagados con Wompi.",
+  "type": "module",
+  "scripts": { "start": "node server.js", "test": "node --test test/*.test.mjs" },
+  "dependencies": { "@netlify/blobs": "^11.1.15" },
   "engines": { "node": ">=18" },
-  "license": "MIT"
+  "license": "UNLICENSED",
+  "private": true
 }

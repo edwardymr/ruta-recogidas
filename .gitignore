@@ -1,0 +1,4 @@
+node_modules
+datos-local.json
+.netlify
+.env

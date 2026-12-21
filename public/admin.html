@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel · Ruta de recogidas</title>
+<link rel="icon" href="icono.svg">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f3,#111315);--card:light-dark(#fff,#1b1e21);--ink:light-dark(#15181b,#eef0f2);--mute:light-dark(#5d646b,#9aa3ab);--line:light-dark(#e2e3df,#2b2f33);--ok:#1e9e57;--road:#ffc21a;--warn:#c0392b}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:20px 16px 60px}
+h1{margin:0 0 4px;font-size:28px}
+.mute{color:var(--mute)}
+input,button{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px}
+button{cursor:pointer}
+.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.kpi b{display:block;font-size:26px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.c h3{margin:0;font-size:18px}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);margin-left:6px}
+.tag.on{border-color:var(--ok);color:var(--ok)}
+.tag.off{border-color:var(--warn);color:var(--warn)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+details{margin-top:6px}
+table{border-collapse:collapse;font-size:14px;width:100%}
+td{padding:4px 6px;border-top:1px solid var(--line)}
+#err{color:var(--warn);min-height:1.4em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:10px}
+label{display:block;font-size:14px;color:var(--mute)} label input{display:block;width:100%;margin-top:4px;color:var(--ink)}
+.btnf{display:inline-flex;align-items:center;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card);color:var(--ink);cursor:pointer;font-size:16px}
+.pend{border:2px solid var(--road);background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.pend h2{margin:0 0 8px;font-size:20px}
+.ok{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Panel de conductores</h1>
+  <p class="mute">Quién usa la app, cuánto tiempo le queda y lo que han pagado.</p>
+  <div class="row" id="login">
+    <input id="key" type="password" placeholder="Clave de administrador" autocomplete="current-password">
+    <button class="primary" id="go">Entrar</button>
+  </div>
+  <div id="err" role="status"></div>
+  <div id="app" hidden>
+    <div id="pend"></div>
+    <div class="kpis" id="kpis"></div>
+    <input id="q" placeholder="Buscar por código, celular, placa o nombre" style="width:100%;margin-bottom:10px">
+    <div id="lista"></div>
+    <details class="c" id="cfgPago" style="margin-top:20px"><summary><b>Mis datos de pago</b> <span class="mute">(lo que ven los conductores al comprar un pase)</span></summary>
+      <div class="grid">
+        <label>Nombre del titular<input id="pTitular" placeholder="Ej: Jersson ..."></label>
+        <label>Tu WhatsApp (aquí te llegan los pantallazos)<input id="pWhatsapp" inputmode="tel" placeholder="3001234567"></label>
+        <label>Nequi<input id="pNequi" inputmode="tel"></label>
+        <label>Daviplata<input id="pDaviplata" inputmode="tel"></label>
+        <label>Bancolombia (tipo y número)<input id="pBancolombia" placeholder="Ahorros 123-456789-01"></label>
+        <label>Llave (opcional)<input id="pLlave" placeholder="Ej: @tullave o tu celular"></label>
+      </div>
+      <label>Nota para el conductor (opcional)<input id="pNota" placeholder="Ej: Activo de 5 a. m. a 11 p. m."></label>
+      <p style="margin:14px 0 4px"><b>Códigos QR</b> <span class="mute">(hasta 4)</span></p>
+      <div id="pQrs" class="grid"></div>
+      <div class="row"><button class="primary" id="pGuardar">Guardar datos de pago</button><span id="pOk" class="mute"></span></div>
+    </details>
+  </div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>'$'+Number(n||0).toLocaleString('es-CO');
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60e3)),h=Math.floor(m/60);return h?`${h} h ${m%60} min`:`${m} min`};
+const fecha=t=>new Date(t).toLocaleString('es-CO',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+let KEY=sessionStorage.getItem('rr_admin')||'', DATA=null;
+async function api(path,body){
+  const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Admin-Key':KEY},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Error '+r.status);return j;
+}
+async function cargar(){
+  try{DATA=await api('/api/admin/conductores');sessionStorage.setItem('rr_admin',KEY);$('#login').hidden=true;$('#app').hidden=false;pintar();if(!cargar.hecho){cargar.hecho=1;cargarPago()}}
+  catch(e){$('#err').textContent=e.message;$('#login').hidden=false}
+}
+const PL={h12:{n:'12 horas',p:3000},h24:{n:'24 horas',p:5000}};
+function pintar(){
+  const cs=DATA.conductores, act=cs.filter(c=>c.activo);
+  const hoy=new Date();hoy.setHours(0,0,0,0);
+  const pagosHoy=cs.flatMap(c=>c.pagos).filter(p=>p.estado==='APPROVED'&&p.fecha>=hoy.getTime()).reduce((s,p)=>s+p.monto,0);
+  const pagaron=cs.filter(c=>c.pagado).length;
+  const pend=cs.filter(c=>c.solicitud).sort((a,b)=>b.solicitud.fecha-a.solicitud.fecha);
+  $('#pend').innerHTML=pend.length?`<div class="pend"><h2>Por activar (${pend.length})</h2>${pend.map(c=>`<div data-cel="${esc(c.cel)}" style="padding:8px 0;border-top:1px solid var(--line)">
+      <b>${esc(c.nombre)}</b> · código <b>${esc(c.codigo)}</b> · ${esc(c.placa)} · ${esc(c.cel)}<br>
+      <span class="mute">Dice que pagó ${esc(c.solicitud.planNombre)} (${fmt(c.solicitud.monto)}) · ${fecha(c.solicitud.fecha)}<br>Revisa que te llegó la plata antes de activar.</span>
+      <div class="row"><button class="ok" data-plan="${esc(c.solicitud.plan)}">✓ Activar ${esc(c.solicitud.planNombre)}</button><button data-descartar>No llegó el pago</button></div></div>`).join('')}</div>`:'';
+  $('#kpis').innerHTML=`<div class="kpi"><span class="mute">Conductores</span><b>${cs.length}</b></div><div class="kpi"><span class="mute">Activos ahora</span><b>${act.length}</b></div><div class="kpi"><span class="mute">Han pagado</span><b>${pagaron}</b></div><div class="kpi"><span class="mute">Cobrado hoy</span><b>${fmt(pagosHoy)}</b></div><div class="kpi"><span class="mute">Cobrado total</span><b>${fmt(DATA.totalCobrado)}</b></div>`;
+  const q=$('#q').value.toLowerCase().replace(/\s/g,'');
+  $('#lista').innerHTML=cs.filter(c=>!q||(c.nombre+c.cel+c.placa+c.codigo).toLowerCase().replace(/\s/g,'').includes(q)).map(c=>`
+    <div class="c" data-cel="${esc(c.cel)}">
+      <h3>${esc(c.nombre)} <span class="tag">${esc(c.codigo)}</span> <span class="tag ${c.activo?'on':'off'}">${c.activo?(c.enPrueba?'Prueba':'Activo')+' · '+dur(c.restanteMs):'Vencido'}</span></h3>
+      <div class="mute">${esc(c.placa)} · <a href="https://wa.me/57${esc(c.cel)}" target="_blank" rel="noopener">${esc(c.cel)}</a> · desde ${fecha(c.creado)}${c.prueba?'':' · sin prueba (placa repetida)'}</div>
+      ${c.pagos.length?`<details><summary>${c.pagos.length} pago(s) · ${fmt(c.pagos.filter(p=>p.estado==='APPROVED').reduce((s,p)=>s+p.monto,0))}</summary><table>${c.pagos.slice().reverse().map(p=>`<tr><td>${fecha(p.fecha)}</td><td>${esc(p.plan)}</td><td>${p.monto?fmt(p.monto):'cortesía'}</td><td>${esc(p.metodo||p.nota||'')}</td></tr>`).join('')}</table></details>`:''}
+      <div class="row">
+        <button data-plan="h12">Pagó 12 h · $3.000</button>
+        <button data-plan="h24">Pagó 24 h · $5.000</button>
+        <button data-cortesia>+24 h de cortesía</button>
+        <button data-clave>Nueva clave</button>
+      </div>
+      <div class="row" data-clavebox hidden><input inputmode="numeric" maxlength="6" placeholder="Clave nueva (4 a 6 números)"><button class="primary" data-guardarclave>Guardar clave</button></div>
+    </div>`).join('')||'<p class="mute">Aún no hay conductores.</p>';
+}
+async function accion(e){
+  const b=e.target.closest('button');if(!b)return;const box=b.closest('[data-cel]');if(!box)return;const cel=box.dataset.cel;
+  try{
+    if(b.dataset.plan){b.disabled=true;await api('/api/admin/horas',{cel,plan:b.dataset.plan,medio:'Transferencia'});$('#err').textContent=`Activado ${PL[b.dataset.plan].n} a ${cel}.`}
+    else if('cortesia' in b.dataset){await api('/api/admin/horas',{cel,horas:24,monto:0,nota:'cortesía'})}
+    else if('descartar' in b.dataset){await api('/api/admin/descartar',{cel})}
+    else if('clave' in b.dataset){box.querySelector('[data-clavebox]').hidden=false;return}
+    else if('guardarclave' in b.dataset){const pin=box.querySelector('[data-clavebox] input').value;await api('/api/admin/clave',{cel,pin});$('#err').textContent='Clave cambiada. Envíasela al conductor por WhatsApp.'}
+    else return;
+    await cargar();
+  }catch(x){$('#err').textContent=x.message;b.disabled=false}
+}
+$('#lista').addEventListener('click',accion);$('#pend').addEventListener('click',accion);
+let QRS=[];
+function pintarQrs(){
+  const slots=[...QRS];while(slots.length<4)slots.push({nombre:'',src:''});
+  $('#pQrs').innerHTML=slots.map((q,k)=>`<div class="c" style="margin:0"><input data-qn="${k}" value="${esc(q.nombre)}" placeholder="Nombre (ej. Nequi)" style="width:100%">
+    ${q.src?`<img src="${esc(q.src)}" alt="" style="width:100%;max-height:220px;object-fit:contain;background:#fff;border-radius:10px;margin-top:8px">`:''}
+    <div class="row"><label class="btnf">${q.src?'Cambiar':'Subir'} imagen<input type="file" accept="image/*" data-qf="${k}" hidden></label>${q.src?`<button data-qx="${k}">Quitar</button>`:''}</div></div>`).join('');
+}
+function leerNombres(){document.querySelectorAll('[data-qn]').forEach(i=>{const k=+i.dataset.qn;if(QRS[k])QRS[k].nombre=i.value})}
+$('#pQrs').addEventListener('change',async e=>{const k=e.target.dataset.qf;if(k===undefined)return;leerNombres();const f=e.target.files[0];if(!f)return;
+  const bm=await createImageBitmap(f);const s=Math.min(1,700/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=bm.width*s;c.height=bm.height*s;c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+  const src=c.toDataURL('image/jpeg',0.85);const nm=document.querySelector(`[data-qn="${k}"]`).value;
+  if(QRS[k])QRS[k].src=src;else QRS.push({nombre:nm||'QR',src});pintarQrs()});
+$('#pQrs').addEventListener('click',e=>{const k=e.target.dataset.qx;if(k===undefined)return;leerNombres();QRS.splice(+k,1);pintarQrs()});
+async function cargarPago(){const i=await fetch('/api/pago-info').then(r=>r.json()).catch(()=>({}));
+  for(const k of['titular','whatsapp','nequi','daviplata','bancolombia','llave','nota'])$('#p'+k[0].toUpperCase()+k.slice(1)).value=i[k]||'';
+  QRS=(i.qrs||[]).map(q=>({...q}));pintarQrs();if(!i.whatsapp)$('#cfgPago').open=true}
+$('#pGuardar').onclick=async()=>{try{leerNombres();const b={qrs:QRS.filter(q=>q.src)};for(const k of['titular','whatsapp','nequi','daviplata','bancolombia','llave','nota'])b[k]=$('#p'+k[0].toUpperCase()+k.slice(1)).value;await api('/api/admin/pago-info',b);$('#pOk').textContent='✓ Guardado';setTimeout(()=>$('#pOk').textContent='',3000)}catch(x){$('#pOk').textContent=x.message}};
+$('#q').addEventListener('input',()=>DATA&&pintar());
+setInterval(()=>{if(DATA&&!document.hidden)cargar()},30e3);
+$('#go').onclick=()=>{KEY=$('#key').value;cargar()};
+$('#key').addEventListener('keydown',e=>{if(e.key==='Enter'){KEY=$('#key').value;cargar()}});
+if(KEY)cargar();
+</script>
+</body>
+</html>

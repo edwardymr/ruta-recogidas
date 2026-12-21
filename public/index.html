@@ -25,6 +25,11 @@ button:focus-visible,.btn:focus-visible,input:focus-visible,textarea:focus-visib
 input,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:8px 12px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<link rel="icon" href="icono.svg">
+<link rel="apple-touch-icon" href="icono.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#111315">
+<script src="cuenta.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -157,7 +162,7 @@ details.cfg summary{cursor:pointer;font-weight:600;min-height:32px}
   </div>
   <div class="two">
     <div><label for="cMin">Minutos del primer aviso</label><input id="cMin" type="number" min="1" max="60"></div>
-    <div><label for="cPin">Clave de la app (si la configuraste)</label><input id="cPin" type="password" autocomplete="off"></div>
+
   </div>
   <div class="two">
     <div><label for="kNombre">Nombre del coordinador</label><input id="kNombre" placeholder="Ej: Carlos"></div>
@@ -180,7 +185,7 @@ details.cfg summary{cursor:pointer;font-weight:600;min-height:32px}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const AIR={nm:'Aeropuerto El Dorado',addr:'Aeropuerto El Dorado',cl:26,cr:103,ll:'4.70159,-74.14690'};
-const DEF={nombre:'Edward Martínez',placa:'QZS835',min:7,
+const DEF={nombre:'',placa:'',min:7,
  t1:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Estoy a {min} minutos para recogerte.',
  t2:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Ya llegué a tu dirección, te espero afuera.',
  t3:'{saludo}{nombre}, aquí {conductor}, conductor, placa {placa}. Estoy a {min} minutos del aeropuerto para recogerte.',
@@ -311,8 +316,9 @@ async function readTable(){
   $('#read').disabled=true;st.textContent='Leyendo la tabla… (puede tardar unos 20 segundos)';
   try{
     const blob=await shrink(img);
-    const res=await fetch('/api/leer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:await b64(blob),mime:blob.type||'image/jpeg',pin:cfg.pin||''})});
+    const res=await fetch('/api/leer',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+RRcuenta.token()},body:JSON.stringify({image:await b64(blob),mime:blob.type||'image/jpeg'})});
     const out=await res.json().catch(()=>({}));
+    if(res.status===401||res.status===402)RRcuenta.alFallar(res.status,out.error);
     if(!res.ok)throw new Error(out.error||('error '+res.status));
     const t=out.text||'';const j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
     if(!Array.isArray(j.pasajeros)||!j.pasajeros.length)throw new Error('No encontré pasajeros en la imagen.');
@@ -455,7 +461,7 @@ $('#alts').addEventListener('click',e=>{const c=e.target.closest('[data-c]'),u=e
   if(c){const j=+c.dataset.c;cmp=cmp===j?0:j}
   if(u){S.orden=S.alts[+u.dataset.u].slice();cmp=0;save('rr_trip',S);render()}
   renderAlts();drawMap()});
-function fillCfg(){$('#cPin').value=cfg.pin||'';$('#cNombre').value=cfg.nombre;$('#cPlaca').value=cfg.placa||'';$('#cMin').value=cfg.min;for(const t of['t1','t2','t3','t4','k1','k2'])$('#'+t).value=cfg[t];$('#kNombre').value=cfg.kNombre||'';$('#kTel').value=cfg.kTel||''}
+function fillCfg(){$('#cNombre').value=cfg.nombre;$('#cPlaca').value=cfg.placa||'';$('#cMin').value=cfg.min;for(const t of['t1','t2','t3','t4','k1','k2'])$('#'+t).value=cfg[t];$('#kNombre').value=cfg.kNombre||'';$('#kTel').value=cfg.kTel||''}
 
 /* ---- events ---- */
 function setImg(f){if(!f)return;img=f;try{URL.revokeObjectURL($('#prev').src)}catch(e){}$('#prev').src=URL.createObjectURL(f);$('#prev').hidden=false;$('#drop').classList.add('has');$('#read').disabled=false;$('#status').className='status';$('#status').textContent='Foto lista. Toca “Leer tabla y armar ruta”.'}
@@ -498,7 +504,7 @@ $('#stops').addEventListener('click',e=>{
   else if(a==='ok'){const p=S.pax[i];for(const inp of b.closest('.card').querySelectorAll('input[data-f]'))p[inp.dataset.f]=inp.value.trim();p.direccion=p.direccion||p.direccion_nav;p.coherente=null;p.nota='';p.calle=null;p.carrera=null;enrich(p);editing=-1;optimize()}
   save('rr_trip',S);render();
 });
-for(const id of['cNombre','cPlaca','cMin','cPin','t1','t2','t3','t4','k1','k2','kNombre','kTel'])$('#'+id).addEventListener('input',()=>{cfg.pin=$('#cPin').value;cfg.kNombre=$('#kNombre').value.trim();cfg.kTel=$('#kTel').value.trim();cfg.k1=$('#k1').value;cfg.k2=$('#k2').value;cfg.nombre=$('#cNombre').value;cfg.placa=$('#cPlaca').value.trim().toUpperCase();cfg.min=Math.max(1,+$('#cMin').value||7);for(const t of['t1','t2','t3','t4'])cfg[t]=$('#'+t).value;save('rr_cfg',cfg);if(S&&['cMin','kTel','kNombre'].includes(id))render()});
+for(const id of['cNombre','cPlaca','cMin','t1','t2','t3','t4','k1','k2','kNombre','kTel'])$('#'+id).addEventListener('input',()=>{cfg.kNombre=$('#kNombre').value.trim();cfg.kTel=$('#kTel').value.trim();cfg.k1=$('#k1').value;cfg.k2=$('#k2').value;cfg.nombre=$('#cNombre').value;cfg.placa=$('#cPlaca').value.trim().toUpperCase();cfg.min=Math.max(1,+$('#cMin').value||7);for(const t of['t1','t2','t3','t4'])cfg[t]=$('#'+t).value;save('rr_cfg',cfg);if(S&&['cMin','kTel','kNombre'].includes(id))render()});
 $('#resetT').addEventListener('click',()=>{for(const t of['t1','t2','t3','t4','k1','k2'])cfg[t]=DEF[t];save('rr_cfg',cfg);fillCfg()});
 $('#clear').addEventListener('click',newTrip);
 fillCfg();render();
